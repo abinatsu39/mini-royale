@@ -87,6 +87,26 @@
         align-items: center; justify-content: center; text-align: center;
         background: rgba(10, 16, 32, .78); color: #f2f6ff; padding: 24px 20px;
         backdrop-filter: blur(2px);
+        overflow-y: auto;
+      }
+      /* 中身がアリーナより高い時は上端からスクロールでき、収まる時は中央に来るようにする */
+      .overlay-inner {
+        margin-top: auto; margin-bottom: auto; width: 100%;
+        display: flex; flex-direction: column; align-items: center;
+      }
+      .name-row { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; width: 100%; max-width: 330px; }
+      .name-row label { font-size: 12.5px; font-weight: 800; color: #c6d4f2; white-space: nowrap; }
+      .name-row input {
+        flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px;
+        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
+        color: #fff; font-family: inherit; font-size: 14px; font-weight: 700;
+      }
+      .name-row input::placeholder { color: rgba(255,255,255,.4); }
+      @media (max-height: 620px) {
+        .overlay h1 { font-size: 32px; }
+        .overlay .tagline { margin-bottom: 10px; }
+        .overlay .howto { line-height: 1.65; margin-bottom: 12px; padding: 10px 14px; }
+        .name-row { margin-bottom: 10px; }
       }
       .overlay[hidden] { display: none; }
       .overlay h1 {
@@ -287,7 +307,7 @@
           <div class="phase" id="clockPhase">バトル</div>
         </div>
         <div class="side ally">
-          <div class="who">あなた</div>
+          <div class="who"><span id="allyName">あなた</span></div>
           <div class="crowns"><span id="allyCrowns">0</span> <span class="crown-ic">♛</span></div>
         </div>
       </div>
@@ -296,8 +316,13 @@
         <canvas id="arena" width="462" height="820"></canvas>
 
         <div class="overlay" id="startOverlay">
+          <div class="overlay-inner">
           <h1>ミニ<span class="accent">ロワイヤル</span></h1>
           <p class="tagline">3分間のリアルタイムカードバトル</p>
+          <div class="name-row">
+            <label for="nameInput">ユーザーネーム</label>
+            <input id="nameInput" type="text" maxlength="12" placeholder="名前を入力" autocomplete="off" />
+          </div>
           <div class="howto">
             <b>1.</b> カードをドラッグして、自陣で離して出撃<br />
             <b>2.</b> エリクサーは時間で回復。コストに注意<br />
@@ -305,25 +330,34 @@
             <b>4.</b> キングタワーを落とせば即勝利！
           </div>
           <button class="big-btn" id="startBtn">バトル開始</button>
-          <button class="sub-btn" id="onlineBtn" style="border-color:var(--gold); color:var(--gold);">オンライン対戦（友達と）</button>
+          <button class="sub-btn" id="onlineBtn" style="border-color:var(--gold); color:var(--gold);">オンライン対戦</button>
           <button class="sub-btn" id="deckBtn">デッキ編成</button>
           <p class="record-line" id="recordLine">トロフィー 0</p>
           <p class="record-line" id="foeLine" style="color:#c6d4f2;">次の相手：-</p>
+          </div>
         </div>
 
         <div class="overlay" id="resultOverlay" hidden>
+          <div class="overlay-inner">
           <h1 id="resultTitle">勝利！</h1>
           <div class="result-crowns" id="resultCrowns"></div>
           <p class="result-sub" id="resultSub"></p>
           <button class="big-btn" id="againBtn">もう一度バトル</button>
           <button class="sub-btn" id="toTitleBtn" hidden>タイトルへもどる</button>
+          </div>
         </div>
 
         <div class="overlay deck" id="onlineOverlay" hidden>
           <h2 class="deck-title">オンライン対戦</h2>
           <p style="font-size:13px; color:#c6d4f2; font-weight:600; line-height:1.8; max-width:340px; margin:0 0 14px;">
-            友達と1対1で対戦できるよ。部屋を作った人（ホスト）の画面が試合を計算して、もう1人はコードを入れて入るだけ。お金はかからない。
+            オンラインで1対1対戦ができるよ。ランダムマッチは今このページを開いている人と自動でマッチング、友達とは部屋コードで対戦。対戦相手には、タイトル画面で設定したユーザーネームが表示されるよ。
           </p>
+          <div class="online-sec">
+            <h3>ランダムマッチ</h3>
+            <p>今このページを開いている人の中から、自動で対戦相手を探すよ。待っている人がいなければ、自分の番として少し待つよ。</p>
+            <button class="sub-btn" id="randomBtn" style="border-color:var(--gold); color:var(--gold);">ランダムマッチを探す</button>
+            <p id="myNameLine"></p>
+          </div>
           <div class="online-sec">
             <h3>部屋を作る（ホスト）</h3>
             <p>コードを発行して、友達に伝えてね。友達が入室したら自動でバトル開始！</p>
@@ -816,16 +850,24 @@
       var POOL = Object.keys(CARDS).filter(function (k) { return !CARDS[k].internal; });
 
       /* ================= 対戦記録（端末に保存） ================= */
-      var records = { w: 0, l: 0, d: 0, trophies: 0, crowns: 0, deck: null };
+      var records = { w: 0, l: 0, d: 0, trophies: 0, crowns: 0, deck: null, name: '' };
       try {
         var savedRec = JSON.parse(localStorage.getItem('minirowaiyaru_v1'));
         if (savedRec && typeof savedRec === 'object') {
           ['w', 'l', 'd', 'trophies', 'crowns'].forEach(function (k) { if (typeof savedRec[k] === 'number') records[k] = savedRec[k]; });
           if (Array.isArray(savedRec.deck)) records.deck = savedRec.deck;
+          if (typeof savedRec.name === 'string') records.name = savedRec.name.slice(0, 12);
         }
       } catch (e) { /* 保存できない環境では記録なしで続行 */ }
       function saveRecords() {
         try { localStorage.setItem('minirowaiyaru_v1', JSON.stringify(records)); } catch (e) { /* 無視 */ }
+      }
+      /* ユーザーネーム（オンライン対戦で相手に表示される名前） */
+      function myName() { return (records.name || '').trim(); }
+      function cleanName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 12); }
+      function updateAllyLabel() {
+        var el = document.getElementById('allyName');
+        if (el) el.textContent = myName() || 'あなた';
       }
       function validDeck(d) {
         if (!d || d.length !== 8) return false;
@@ -872,7 +914,7 @@
       var aiTimer = 1.2;
       /* オンライン対戦（PeerJS / WebRTC P2P）：'cpu'＝通常のCPU戦、'host'＝自分が審判（計算役）、'guest'＝ホストの計算結果を表示 */
       var netMode = 'cpu';
-      var peer = null, conn = null, guestDeck = null, netDead = false, snapTimer = 0, prevTowerAlive = {};
+      var peer = null, conn = null, guestDeck = null, netDead = false, snapTimer = 0, prevTowerAlive = {}, foeName = '';
       /* 敵CPUの学習メモリ（ページを開いている間のみ保持。対戦をまたいで受け方とデッキを適応させる） */
       var aiLearn = {
         plays: 0, seen: {}, lanePlays: { L: 0, R: 0 },
@@ -3677,7 +3719,7 @@
         updateRecordLabels();
         document.getElementById('resultSub').textContent =
           'クラウン ' + crowns + ' - ' + crownsOf('enemy') + '　／　' + reason +
-          (enemyTemplate ? '　／　相手：' + enemyTemplate.name + 'デッキ' : '') +
+          (enemyTemplate ? '　／　相手：' + enemyTemplate.name + 'デッキ' : (foeName ? '　／　相手：' + foeName : '')) +
           '　／　トロフィー ' + records.trophies + '（' + (delta >= 0 ? '+' : '') + delta + '）';
         document.getElementById('resultOverlay').hidden = false;
         document.getElementById('toTitleBtn').hidden = netMode === 'cpu';
@@ -3693,7 +3735,7 @@
         updateEnemyLabel();
         if (netMode === 'host' || netMode === 'guest') {
           var neEl = document.getElementById('enemyDeckName');
-          if (neEl) neEl.textContent = '友達（オンライン）';
+          if (neEl) neEl.textContent = foeName || '友達（オンライン）';
         }
         buildTowers();
         timeLeft = 180; overtime = false; otLeft = 0; elapsed = 0;
@@ -3757,9 +3799,10 @@
         return s;
       }
       function cleanupNet() {
+        mmStop();
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
-        conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu';
+        conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
       }
       function backToTitle() {
         cleanupNet();
@@ -3777,22 +3820,24 @@
       }
       function startOnlineBattleAsHost() {
         if (!guestDeck) return;
+        mmStop();
         netMode = 'host'; netDead = false;
         hideLobbyOverlays();
         resetGame(guestDeck);
         state = 'playing';
         snapTimer = 1; // すぐ最初のスナップショットを送る
-        if (conn && conn.open) { try { conn.send({ t: 'start' }); } catch (e) { /* 無視 */ } }
+        if (conn && conn.open) { try { conn.send({ t: 'start', name: myName() }); } catch (e) { /* 無視 */ } }
         beep(660, 0.1, 'square', 0.05, 880);
       }
       function startGuestBattle() {
+        mmStop();
         netMode = 'guest'; netDead = false;
         prevTowerAlive = {};
         hideLobbyOverlays();
         resetGame();
         enemyTemplate = null; // オンライン対戦ではCPUテンプレ名を結果画面に出さない
         var neEl2 = document.getElementById('enemyDeckName');
-        if (neEl2) neEl2.textContent = '友達（オンライン）';
+        if (neEl2) neEl2.textContent = foeName || '友達（オンライン）';
         state = 'playing';
         document.getElementById('againBtn').disabled = false;
         document.getElementById('tip').textContent = 'オンライン対戦中！ホストが試合を計算しているよ';
@@ -3819,6 +3864,7 @@
           if (isHostSide) {
             if (data.t === 'hello') {
               guestDeck = (Array.isArray(data.deck) && validDeck(data.deck)) ? data.deck.slice() : randomDeck();
+              foeName = cleanName(data.name);
               netStatus('友達が入室したよ！バトルを開始します…');
               startOnlineBattleAsHost();
             } else if (data.t === 'play') {
@@ -3830,7 +3876,7 @@
               if (state === 'over' && !netDead) startOnlineBattleAsHost();
             }
           } else {
-            if (data.t === 'start') startGuestBattle();
+            if (data.t === 'start') { foeName = cleanName(data.name); startGuestBattle(); }
             else if (data.t === 'snap') applySnapshot(data);
             else if (data.t === 'over') {
               if (state === 'playing') {
@@ -3881,7 +3927,7 @@
           conn = peer.connect(NET_PREFIX + code, { reliable: true });
           setupConn(false);
           conn.on('open', function () {
-            try { conn.send({ t: 'hello', deck: playerDeck }); } catch (e) { /* 無視 */ }
+            try { conn.send({ t: 'hello', deck: playerDeck, name: myName() }); } catch (e) { /* 無視 */ }
             netStatus('接続しました！ホストがバトルを開始します…');
           });
         });
@@ -3890,6 +3936,109 @@
           else netStatus('接続エラーが発生しました（' + (err && err.type ? err.type : 'unknown') + '）。もう一度試してね');
         });
       }
+      /* ================= ランダムマッチ =================
+         PeerJS の公開ブローカーには待機者一覧の仕組みがないため、固定の
+         待合室スロット（mm-0〜mm-3）を共有の目印にする。
+         探す側はまず全スロットへ接続を試み、待っている人がいればそのまま
+         ゲストとして参加。誰もいなければ自分がスロットを取ってホストとして
+         待つ。「探す（約3.5秒）→待つ（25秒）」を最大4周繰り返すことで、
+         同時に探し始めた人同士がすれ違い続けるのを防ぐ。 */
+      var MM_SLOTS = 4;
+      var mmActive = false, mmCycles = 0, mmTimer = null;
+      function mmSlotId(i) { return NET_PREFIX + 'mm-' + i; }
+      function mmStop() { mmActive = false; if (mmTimer) { clearTimeout(mmTimer); mmTimer = null; } }
+      function mmNetReset() {
+        try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
+        try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
+        conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
+      }
+      function mmGiveUp() {
+        mmStop(); mmNetReset();
+        netStatus('今は対戦相手が見つからなかったよ。少し待ってから、もう一度試してね');
+        sfx.error();
+      }
+      function startRandomMatch() {
+        if (peerUnavailable()) { netStatus('通信ライブラリを読み込めなかったよ。ネット接続を確認して、ページを再読み込みしてね'); return; }
+        cleanupNet();
+        mmActive = true; mmCycles = 0;
+        netStatus('ランダムマッチ：対戦相手を探しています…');
+        mmProbe();
+      }
+      function mmProbe() {
+        if (!mmActive) return;
+        mmNetReset();
+        var p;
+        try { p = new Peer(); } catch (e) { mmGiveUp(); return; }
+        peer = p;
+        var matched = false;
+        p.on('open', function () {
+          if (!mmActive) return;
+          var order = [0, 1, 2, 3], i, j, t;
+          for (i = order.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = order[i]; order[i] = order[j]; order[j] = t; }
+          order.forEach(function (idx) {
+            var c = p.connect(mmSlotId(idx), { reliable: true });
+            c.on('open', function () {
+              if (matched || !mmActive) { try { c.close(); } catch (e) { /* 無視 */ } return; }
+              matched = true;
+              mmStop();
+              conn = c; netMode = 'guest';
+              setupConn(false);
+              c.on('close', function () {
+                // 開始前に切れたら（相手が対戦中だった等）探し直す
+                if (state === 'ready' && netMode === 'guest') { mmActive = true; mmCycles = 0; mmProbe(); }
+              });
+              try { c.send({ t: 'hello', deck: playerDeck, name: myName() }); } catch (e) { /* 無視 */ }
+              netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
+            });
+          });
+          mmTimer = setTimeout(function () {
+            if (!mmActive || matched) return;
+            mmWait();
+          }, 3500);
+        });
+        p.on('error', function () { /* 空きスロットへの接続エラー（peer-unavailable）は無視して待機フェーズへ進む */ });
+      }
+      function mmWait() {
+        if (!mmActive) return;
+        mmNetReset();
+        var slot = Math.floor(Math.random() * MM_SLOTS);
+        var p;
+        try { p = new Peer(mmSlotId(slot)); } catch (e) { mmGiveUp(); return; }
+        peer = p;
+        p.on('open', function () {
+          if (!mmActive) return;
+          netStatus('ランダムマッチ：相手が来るのを待っています…（この画面のまま待ってね）');
+          mmTimer = setTimeout(function () {
+            if (!mmActive) return;
+            mmCycles++;
+            if (mmCycles >= 4) { mmGiveUp(); return; }
+            netStatus('ランダムマッチ：対戦相手を探しています…');
+            mmProbe();
+          }, 25000);
+        });
+        p.on('connection', function (c) {
+          if (conn && conn.open) { try { c.close(); } catch (e) { /* 接続済み・対戦中は2人目を断る */ } return; }
+          if (mmTimer) { clearTimeout(mmTimer); mmTimer = null; }
+          mmActive = false;
+          conn = c;
+          c.on('close', function () { if (conn === c && netMode === 'cpu') conn = null; }); // 切れた接続は空けて次の相手を受けられるようにする
+          setupConn(true);
+          netStatus('対戦相手が見つかりました！バトルを開始します…');
+        });
+        p.on('error', function (err) {
+          if (!mmActive) return;
+          if (err && err.type === 'unavailable-id') { // 先に別の人が待機を始めた等 → 探し直す
+            mmCycles++;
+            if (mmCycles >= 4) { mmGiveUp(); return; }
+            mmProbe();
+          } else {
+            mmStop();
+            netStatus('接続エラーが発生しました（' + (err && err.type ? err.type : 'unknown') + '）。もう一度試してね');
+          }
+        });
+        p.on('disconnected', function () { try { p.reconnect(); } catch (e) { /* 無視 */ } });
+      }
+
       /* ホスト→ゲスト：盤面スナップショット（ホスト座標のまま送り、ゲスト側で回転する） */
       function sendSnapshot() {
         if (netMode !== 'host' || !conn || !conn.open) return;
@@ -3946,6 +4095,8 @@
         onlineOverlay.hidden = false;
         netStatus('');
         document.getElementById('roomCodeOut').hidden = true;
+        var mnl = document.getElementById('myNameLine');
+        if (mnl) mnl.textContent = myName() ? '相手には「' + myName() + '」と表示されるよ' : 'ユーザーネーム未設定：タイトル画面で名前を設定すると、相手に表示されるよ';
       });
       document.getElementById('onlineBackBtn').addEventListener('click', function () {
         cleanupNet();
@@ -3953,10 +4104,22 @@
         netStatus('');
       });
       document.getElementById('hostBtn').addEventListener('click', function () { hostRetry = 0; startHosting(); });
+      document.getElementById('randomBtn').addEventListener('click', startRandomMatch);
       document.getElementById('joinBtn').addEventListener('click', startJoining);
       document.getElementById('roomCodeInput').addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') startJoining();
       });
+      /* ユーザーネーム入力（入力するたびに端末へ保存し、自分の表示名へ反映） */
+      var nameInputEl = document.getElementById('nameInput');
+      if (nameInputEl) {
+        nameInputEl.value = records.name || '';
+        nameInputEl.addEventListener('input', function () {
+          records.name = nameInputEl.value.slice(0, 12);
+          saveRecords();
+          updateAllyLabel();
+        });
+      }
+      updateAllyLabel();
 
       /* ================= メインループ ================= */
       var lastTs = 0;
