@@ -251,6 +251,54 @@
       .rank-row.me { color: var(--gold); }
       .rank-self { margin: 6px 0 0; font-size: 12px; color: #c6d4f2; font-weight: 700; }
       .rank-note { margin: 4px 0 0; font-size: 10.5px; color: #9db1d8; line-height: 1.6; font-weight: 600; }
+      .rank-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .rank-head-row .rank-head { margin-bottom: 0; }
+      .admin-btn {
+        appearance: none; cursor: pointer; flex: none;
+        background: transparent; color: #9db1d8; border: 1px solid rgba(255,255,255,.28);
+        border-radius: 7px; font-family: inherit; font-size: 11px; font-weight: 700;
+        padding: 4px 10px; min-height: 28px;
+      }
+      .admin-btn.on { color: #0d1730; background: var(--gold); border-color: var(--gold); font-weight: 900; }
+      .admin-auth { margin-top: 8px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 8px; }
+      .admin-auth[hidden] { display: none; }
+      .admin-auth-row { display: flex; gap: 6px; }
+      .admin-auth-row input {
+        flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px;
+        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
+        color: #fff; font-family: inherit; font-size: 13px; font-weight: 700;
+      }
+      .admin-auth-row input::placeholder { color: rgba(255,255,255,.4); }
+      .admin-mini-btn {
+        appearance: none; cursor: pointer; flex: none;
+        background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.35);
+        border-radius: 8px; font-family: inherit; font-size: 12px; font-weight: 800;
+        padding: 6px 12px; min-height: 32px;
+      }
+      .admin-msg { margin: 6px 0 0; font-size: 11.5px; color: #ff9d94; font-weight: 700; min-height: 15px; }
+      .admin-panel { margin-top: 10px; border-top: 1px solid rgba(255,201,60,.4); padding-top: 8px; text-align: left; }
+      .admin-panel[hidden] { display: none; }
+      .admin-panel-head { font-size: 12.5px; font-weight: 900; color: var(--gold); margin-bottom: 4px; }
+      .admin-row { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: #eef2fb; padding: 3.5px 0; }
+      .admin-row .rank-no { color: var(--gold); font-weight: 900; min-width: 30px; flex: none; }
+      .admin-row .rank-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .admin-row .rank-rate { font-variant-numeric: tabular-nums; font-weight: 900; flex: none; }
+      .admin-row.me { color: var(--gold); }
+      .del-btn {
+        appearance: none; cursor: pointer; flex: none;
+        background: rgba(224,72,62,.16); color: #ff9d94; border: 1px solid rgba(255,110,100,.65);
+        border-radius: 7px; font-family: inherit; font-size: 11.5px; font-weight: 800;
+        padding: 4px 10px; min-height: 28px;
+      }
+      .del-btn:disabled { opacity: .35; cursor: default; }
+      .admin-confirm {
+        margin-top: 8px; background: rgba(224,72,62,.13); border: 1px solid rgba(255,110,100,.6);
+        border-radius: 10px; padding: 9px 11px;
+      }
+      .admin-confirm[hidden] { display: none; }
+      .admin-confirm p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; font-weight: 700; color: #fff; text-align: left; }
+      .admin-confirm-row { display: flex; gap: 8px; }
+      .admin-confirm-row .del-btn { min-height: 34px; padding: 6px 14px; font-size: 12.5px; }
       .overlay.deck {
         justify-content: flex-start; overflow-y: auto; text-align: center;
         padding: 16px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -397,10 +445,33 @@
           <p class="record-line" id="recordLine">トロフィー 0</p>
           <p class="record-line" id="foeLine" style="color:#c6d4f2;">次の相手：-</p>
           <div class="rank-box" id="rankBox">
-            <div class="rank-head">♛ 世界ランキング TOP 3</div>
+            <div class="rank-head-row">
+              <div class="rank-head">♛ 世界ランキング TOP 3</div>
+              <button type="button" class="admin-btn" id="adminBtn">管理</button>
+            </div>
             <div id="rankList"></div>
             <p class="rank-self" id="rankSelf">あなたのレート 1600</p>
             <p class="rank-note">ランダムマッチで勝つとレート+30、負けると-30（1600スタート）。全プレイヤーの記録をもとにした世界ランキングです。</p>
+            <div class="admin-auth" id="adminAuth" hidden>
+              <div class="admin-auth-row">
+                <input id="adminKeyInput" type="password" placeholder="合言葉を入力" autocomplete="off" />
+                <button type="button" class="admin-mini-btn" id="adminAuthBtn">認証</button>
+                <button type="button" class="admin-mini-btn" id="adminAuthCancelBtn">閉じる</button>
+              </div>
+              <p class="admin-msg" id="adminAuthMsg"></p>
+            </div>
+            <div class="admin-panel" id="adminPanel" hidden>
+              <div class="admin-panel-head">管理用リスト（上位20件）</div>
+              <div id="adminList"></div>
+              <div class="admin-confirm" id="adminConfirm" hidden>
+                <p id="adminConfirmText"></p>
+                <div class="admin-confirm-row">
+                  <button type="button" class="del-btn" id="adminConfirmYes">非表示にする</button>
+                  <button type="button" class="admin-mini-btn" id="adminConfirmNo">キャンセル</button>
+                </div>
+                <p class="admin-msg" id="adminConfirmMsg"></p>
+              </div>
+            </div>
           </div>
           <a class="pub-link" href="https://abinatsu39.github.io/mini-royale/" target="_blank" rel="noopener">
             <span class="pub-label">公開リンク（誰でも開けます）</span>
@@ -1002,22 +1073,43 @@
       }
       /* 自分の最新状態を Firestore へ保存する。セキュリティルールで許可された
          フィールド（name / rating / wins / losses / draws / updatedAt）だけを送る。
-         immediate=false の時は短時間の連続呼び出しをまとめて1回だけ送る。 */
+         immediate=false の時は短時間の連続呼び出しをまとめて1回だけ送る。
+         保存は merge で行い、banned / modKey は通常は送らない（管理者による
+         非表示が勝手に消えないようにするため）。
+         例外：自分が banned == true の状態で、登録済みの名前とは「別の名前」に
+         変えた場合に限り、banned: false を含めて保存し、ランキング表示を復活させる。
+         名前が同じままの保存では banned を送らないので、自分では取り消せない。 */
       var fbSaveTimer = null;
       function fbSaveSelf(immediate) {
         var run = function () {
           var db = fbGetDb();
           if (!db) return;
+          var newName = dispName(sendName());
+          var payload = {
+            name: newName,
+            rating: clampRating(records.rating),
+            wins: records.w | 0,
+            losses: records.l | 0,
+            draws: records.d | 0,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          var save = function () {
+            try {
+              db.collection('players').doc(playerId).set(payload, { merge: true })
+                .then(function () { fbFetchRanking(); }, function () { /* 保存失敗時は無視（次の機会に再送される） */ });
+            } catch (e) { /* 無視 */ }
+          };
           try {
-            db.collection('players').doc(playerId).set({
-              name: dispName(sendName()),
-              rating: clampRating(records.rating),
-              wins: records.w | 0,
-              losses: records.l | 0,
-              draws: records.d | 0,
-              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }).then(function () { fbFetchRanking(); }, function () { /* 保存失敗時は無視（次の機会に再送される） */ });
-          } catch (e) { /* 無視 */ }
+            /* 保存前に自分のドキュメントを確認し、名前変更による復活条件を判定する */
+            db.collection('players').doc(playerId).get()
+              .then(function (doc) {
+                if (doc && doc.exists) {
+                  var d = doc.data() || {};
+                  if (d.banned === true && newName !== dispName(d.name)) payload.banned = false;
+                }
+                save();
+              }, function () { save(); });
+          } catch (e) { save(); }
         };
         if (immediate) {
           if (fbSaveTimer) { clearTimeout(fbSaveTimer); fbSaveTimer = null; }
@@ -1027,32 +1119,134 @@
           fbSaveTimer = setTimeout(function () { fbSaveTimer = null; run(); }, 900);
         }
       }
-      /* 世界ランキングの取得状態とキャッシュ */
+      /* 世界ランキングの取得状態とキャッシュ
+         banned == true のドキュメントはランキング集計から除外する。
+         Firestore のクエリでは除外しない（banned フィールドが無い既存ドキュメントが
+         漏れるため）。多めに取得し、クライアント側で banned を除いてから
+         TOP3・自分の順位・管理用リスト（上位20件）を計算する。 */
       var fbRankState = 'loading'; // 'loading' | 'ok' | 'error'
-      var fbTop = [], fbMyRank = null;
+      var fbTop = [], fbMyRank = null, fbAll = [];
+      var FB_FETCH_LIMIT = 200;
       function fbFetchRanking() {
         var db = fbGetDb();
-        if (!db) { fbRankState = 'error'; renderRanking(); return; }
-        db.collection('players').orderBy('rating', 'desc').limit(3).get()
+        if (!db) { fbRankState = 'error'; fbAll = []; fbTop = []; renderRanking(); return; }
+        db.collection('players').orderBy('rating', 'desc').limit(FB_FETCH_LIMIT).get()
           .then(function (snap) {
-            fbTop = [];
+            fbAll = [];
             snap.forEach(function (doc) {
               var d = doc.data() || {};
-              fbTop.push({
+              if (d.banned === true) return; // 非表示（ソフトデリート）済みは集計から除外
+              fbAll.push({
+                id: doc.id,
                 n: dispName(d.name) || 'プレイヤー',
                 r: (typeof d.rating === 'number' && isFinite(d.rating)) ? d.rating : 0,
                 me: doc.id === playerId
               });
             });
+            fbTop = fbAll.slice(0, 3);
+            // 自分の順位：除外後のリストで、自分の rating より大きいプレイヤーの数 + 1
+            var myR = clampRating(records.rating), higher = 0;
+            for (var i = 0; i < fbAll.length; i++) { if (fbAll[i].r > myR) higher++; }
+            fbMyRank = higher + 1;
             fbRankState = 'ok';
             renderRanking();
-            // 自分の順位：自分の rating より大きいプレイヤーの数 + 1
-            return db.collection('players').where('rating', '>', clampRating(records.rating)).get();
-          })
-          .then(function (snap) {
-            if (snap) { fbMyRank = snap.size + 1; renderRanking(); }
           })
           .catch(function () { fbRankState = 'error'; renderRanking(); });
+      }
+      /* ================= 管理者モード（ランキングのソフトデリート） =================
+         合言葉は画面の通常表示には出さない（入力欄はパスワード形式）。
+         管理者モードはこの端末の localStorage にだけ保持する。
+         削除はドキュメントを消さず、{banned: true, modKey: 合言葉} を merge 送信する。 */
+      var ADMIN_KEY = 'リスと栗';
+      var isAdmin = false;
+      try { isAdmin = localStorage.getItem('minirowaiyaru_admin') === '1'; } catch (e) { isAdmin = false; }
+      var adminPendingBan = null; // {id, n} 確認待ちの削除対象
+      function setAdminMode(on) {
+        isAdmin = !!on;
+        try {
+          if (isAdmin) localStorage.setItem('minirowaiyaru_admin', '1');
+          else localStorage.removeItem('minirowaiyaru_admin');
+        } catch (e) { /* 保存できない環境ではこの画面内だけ有効 */ }
+        adminPendingBan = null;
+        renderRanking();
+      }
+      function adminBanPlayer(id, name) {
+        var db = fbGetDb();
+        var msgEl = document.getElementById('adminConfirmMsg');
+        if (!db) { if (msgEl) msgEl.textContent = 'ランキングに接続できませんでした'; return; }
+        var done = function () {
+          adminPendingBan = null;
+          fbFetchRanking();
+        };
+        var fail = function () { if (msgEl) msgEl.textContent = '削除できませんでした。通信状態を確認して再度お試しください'; };
+        try {
+          var ref = db.collection('players').doc(id);
+          var payload = { banned: true, modKey: ADMIN_KEY };
+          if (typeof ref.update === 'function') {
+            ref.update(payload).then(done, function () {
+              // update が使えない場合は merge 付き set に切り替える
+              try { ref.set(payload, { merge: true }).then(done, fail); } catch (e) { fail(); }
+            });
+          } else {
+            ref.set(payload, { merge: true }).then(done, fail);
+          }
+        } catch (e) { fail(); }
+      }
+      function renderAdminList() {
+        var btn = document.getElementById('adminBtn');
+        if (btn) {
+          btn.textContent = isAdmin ? '管理モード ON' : '管理';
+          btn.classList.toggle('on', isAdmin);
+        }
+        var panel = document.getElementById('adminPanel');
+        if (panel) panel.hidden = !isAdmin;
+        if (!isAdmin) {
+          var conf0 = document.getElementById('adminConfirm');
+          if (conf0) conf0.hidden = true;
+          return;
+        }
+        var listEl = document.getElementById('adminList');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        if (fbRankState !== 'ok') {
+          var m = document.createElement('div');
+          m.className = 'admin-row';
+          m.textContent = fbRankState === 'error' ? 'ランキングに接続できませんでした' : '読み込み中…';
+          listEl.appendChild(m);
+        } else if (!fbAll.length) {
+          var e0 = document.createElement('div');
+          e0.className = 'admin-row';
+          e0.textContent = 'まだ記録がありません';
+          listEl.appendChild(e0);
+        } else {
+          fbAll.slice(0, 20).forEach(function (e, i) {
+            var row = document.createElement('div');
+            row.className = 'admin-row' + (e.me ? ' me' : '');
+            var rk = document.createElement('span'); rk.className = 'rank-no'; rk.textContent = (i + 1) + '位';
+            var nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = e.me ? (myName() ? e.n + '（あなた）' : 'あなた') : e.n;
+            var rt = document.createElement('span'); rt.className = 'rank-rate'; rt.textContent = e.r;
+            var del = document.createElement('button');
+            del.type = 'button'; del.className = 'del-btn'; del.textContent = '削除';
+            if (e.me) {
+              del.disabled = true;
+              del.title = '自分の記録は削除できません';
+            } else {
+              del.addEventListener('click', function () {
+                adminPendingBan = { id: e.id, n: e.n };
+                var box = document.getElementById('adminConfirm');
+                var txt = document.getElementById('adminConfirmText');
+                var msg = document.getElementById('adminConfirmMsg');
+                if (txt) txt.textContent = e.n + ' をランキングから非表示にしますか？';
+                if (msg) msg.textContent = '';
+                if (box) box.hidden = false;
+              });
+            }
+            row.appendChild(rk); row.appendChild(nm); row.appendChild(rt); row.appendChild(del);
+            listEl.appendChild(row);
+          });
+        }
+        var conf = document.getElementById('adminConfirm');
+        if (conf && !adminPendingBan) conf.hidden = true;
       }
       function renderRanking() {
         var listEl = document.getElementById('rankList');
@@ -1087,6 +1281,7 @@
         }
         var rateEl = document.getElementById('myRateLine');
         if (rateEl) rateEl.textContent = 'あなたのレート：' + records.rating + '（ランダムマッチで勝ち+30／負け-30）';
+        renderAdminList();
       }
       function validDeck(d) {
         if (!d || d.length !== 8) return false;
@@ -4433,6 +4628,49 @@
         drawArena();
         if (state !== 'ready') { refreshHud(); refreshHand(false); }
       }
+      /* ---------- 管理者モードの操作 ---------- */
+      (function () {
+        var adminBtn = document.getElementById('adminBtn');
+        var authBox = document.getElementById('adminAuth');
+        var keyInput = document.getElementById('adminKeyInput');
+        var authMsg = document.getElementById('adminAuthMsg');
+        function closeAuth() { if (authBox) authBox.hidden = true; if (authMsg) authMsg.textContent = ''; if (keyInput) keyInput.value = ''; }
+        function tryAuth() {
+          if (!keyInput) return;
+          if (keyInput.value === ADMIN_KEY) {
+            closeAuth();
+            setAdminMode(true);
+            fbFetchRanking();
+          } else {
+            if (authMsg) authMsg.textContent = '合言葉が違います';
+            keyInput.value = '';
+            try { keyInput.focus(); } catch (e) { /* 無視 */ }
+          }
+        }
+        if (adminBtn) adminBtn.addEventListener('click', function () {
+          if (isAdmin) { closeAuth(); setAdminMode(false); return; }
+          if (authBox) { authBox.hidden = !authBox.hidden; if (!authBox.hidden && keyInput) { try { keyInput.focus(); } catch (e) { /* 無視 */ } } }
+        });
+        var authBtn = document.getElementById('adminAuthBtn');
+        if (authBtn) authBtn.addEventListener('click', tryAuth);
+        var authCancel = document.getElementById('adminAuthCancelBtn');
+        if (authCancel) authCancel.addEventListener('click', closeAuth);
+        if (keyInput) keyInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); tryAuth(); } });
+        var yesBtn = document.getElementById('adminConfirmYes');
+        if (yesBtn) yesBtn.addEventListener('click', function () {
+          if (!adminPendingBan) return;
+          var target = adminPendingBan;
+          var box = document.getElementById('adminConfirm');
+          if (box) box.hidden = true;
+          adminBanPlayer(target.id, target.n);
+        });
+        var noBtn = document.getElementById('adminConfirmNo');
+        if (noBtn) noBtn.addEventListener('click', function () {
+          adminPendingBan = null;
+          var box = document.getElementById('adminConfirm');
+          if (box) box.hidden = true;
+        });
+      })();
       buildHand();
       updateRecordLabels();
       /* 世界ランキングを取得する。名前が設定済みなら自分の記録も登録しておく */
