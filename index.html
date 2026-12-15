@@ -293,6 +293,44 @@
       .code-row input::placeholder { color: rgba(255,255,255,.4); letter-spacing: .1em; font-size: 13px; }
       .net-status { font-size: 13px; font-weight: 700; color: var(--gold); min-height: 20px; margin: 4px 0 10px; line-height: 1.6; }
       .net-note { font-size: 11.5px; color: #9db1d8; line-height: 1.7; font-weight: 600; max-width: 340px; }
+
+      /* ---------- ランダムマッチ待機画面 ---------- */
+      .mm-radar { position: relative; width: 150px; height: 150px; margin-bottom: 18px; flex: none; }
+      .mm-radar .ring {
+        position: absolute; inset: 0; border-radius: 50%;
+        border: 2px solid rgba(255,201,60,.55);
+        animation: mmPing 2.4s ease-out infinite;
+      }
+      .mm-radar .ring.r2 { animation-delay: .8s; }
+      .mm-radar .ring.r3 { animation-delay: 1.6s; }
+      @keyframes mmPing { 0% { transform: scale(.32); opacity: .9; } 70% { opacity: .25; } 100% { transform: scale(1); opacity: 0; } }
+      .mm-radar .core {
+        position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;
+        transform: translate(-50%,-50%); border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #2c4479, #1d2a47);
+        border: 2.5px solid var(--gold);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 30px; color: var(--gold);
+        box-shadow: 0 6px 18px rgba(0,0,0,.45);
+        animation: mmCorePulse 1.6s ease-in-out infinite alternate;
+      }
+      @keyframes mmCorePulse { from { transform: translate(-50%,-50%) scale(1); } to { transform: translate(-50%,-50%) scale(1.07); } }
+      .mm-title { margin: 0 0 6px; font-size: 24px; font-weight: 900; color: #fff; }
+      .mm-phase { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: #c6d4f2; min-height: 21px; line-height: 1.6; }
+      .mm-elapsed { margin: 0 0 14px; font-size: 12.5px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+      .mm-dots span { display: inline-block; animation: mmDot 1.2s ease-in-out infinite; }
+      .mm-dots span:nth-child(2) { animation-delay: .2s; }
+      .mm-dots span:nth-child(3) { animation-delay: .4s; }
+      @keyframes mmDot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
+      .mm-you { font-size: 12.5px; color: #9db1d8; font-weight: 700; margin: 0 0 16px; }
+      .mm-you b { color: #fff; }
+      @media (prefers-reduced-motion: reduce) {
+        .mm-radar .ring { animation: none; opacity: .35; }
+        .mm-radar .ring.r2 { transform: scale(.68); }
+        .mm-radar .ring.r3 { transform: scale(.45); }
+        .mm-radar .core { animation: none; }
+        .mm-dots span { animation: none; }
+      }
     </style>
   </head>
   <body>
@@ -375,6 +413,20 @@
           <p class="net-status" id="netStatus"></p>
           <p class="net-note">※ ホストがタブを閉じると対戦は終了します。学校・会社などの厳しい回線では接続できないことがあります。その場合は別の回線で試してね。</p>
           <button class="sub-btn" id="onlineBackBtn">もどる</button>
+        </div>
+
+        <div class="overlay" id="mmOverlay" hidden>
+          <div class="overlay-inner">
+          <div class="mm-radar" aria-hidden="true">
+            <span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>
+            <div class="core">♛</div>
+          </div>
+          <h2 class="mm-title">ランダムマッチ</h2>
+          <p class="mm-phase"><span id="mmPhaseText">対戦相手を探しています</span><span class="mm-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>
+          <p class="mm-elapsed" id="mmElapsed">待機時間 0:00</p>
+          <p class="mm-you" id="mmYou"></p>
+          <button class="sub-btn" id="mmCancelBtn" style="border-color:#e0483e; color:#ff8a80; margin-top:0;">キャンセル</button>
+          </div>
         </div>
 
         <div class="overlay deck" id="deckOverlay" hidden>
@@ -3800,6 +3852,7 @@
       }
       function cleanupNet() {
         mmStop();
+        mmUiHide();
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
         conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
@@ -3817,6 +3870,7 @@
         document.getElementById('startOverlay').hidden = true;
         onlineOverlay.hidden = true;
         document.getElementById('resultOverlay').hidden = true;
+        mmUiHide();
       }
       function startOnlineBattleAsHost() {
         if (!guestDeck) return;
@@ -3945,6 +3999,37 @@
          同時に探し始めた人同士がすれ違い続けるのを防ぐ。 */
       var MM_SLOTS = 4;
       var mmActive = false, mmCycles = 0, mmTimer = null;
+      /* ---------- ランダムマッチ待機画面の表示制御 ---------- */
+      var mmUiTimer = null, mmStartedAt = 0;
+      function mmUiShow() {
+        var ov = document.getElementById('mmOverlay');
+        if (!ov) return;
+        ov.hidden = false;
+        mmStartedAt = Date.now();
+        var you = document.getElementById('mmYou');
+        if (you) you.innerHTML = 'あなた：<b></b>';
+        if (you && you.querySelector('b')) you.querySelector('b').textContent = myName() || '（名前未設定）';
+        mmUiTick();
+        if (mmUiTimer) clearInterval(mmUiTimer);
+        mmUiTimer = setInterval(mmUiTick, 500);
+      }
+      function mmUiTick() {
+        var el = document.getElementById('mmElapsed');
+        if (!el || !mmStartedAt) return;
+        var sec = Math.floor((Date.now() - mmStartedAt) / 1000);
+        var m = Math.floor(sec / 60), s = sec % 60;
+        el.textContent = '待機時間 ' + m + ':' + (s < 10 ? '0' : '') + s;
+      }
+      function mmUiPhase(text) {
+        var el = document.getElementById('mmPhaseText');
+        if (el) el.textContent = text;
+      }
+      function mmUiHide() {
+        var ov = document.getElementById('mmOverlay');
+        if (ov) ov.hidden = true;
+        if (mmUiTimer) { clearInterval(mmUiTimer); mmUiTimer = null; }
+        mmStartedAt = 0;
+      }
       function mmSlotId(i) { return NET_PREFIX + 'mm-' + i; }
       function mmStop() { mmActive = false; if (mmTimer) { clearTimeout(mmTimer); mmTimer = null; } }
       function mmNetReset() {
@@ -3954,6 +4039,7 @@
       }
       function mmGiveUp() {
         mmStop(); mmNetReset();
+        mmUiHide();
         netStatus('今は対戦相手が見つからなかったよ。少し待ってから、もう一度試してね');
         sfx.error();
       }
@@ -3962,10 +4048,13 @@
         cleanupNet();
         mmActive = true; mmCycles = 0;
         netStatus('ランダムマッチ：対戦相手を探しています…');
+        mmUiShow();
+        mmUiPhase('対戦相手を探しています');
         mmProbe();
       }
       function mmProbe() {
         if (!mmActive) return;
+        mmUiPhase('対戦相手を探しています');
         mmNetReset();
         var p;
         try { p = new Peer(); } catch (e) { mmGiveUp(); return; }
@@ -3989,6 +4078,7 @@
               });
               try { c.send({ t: 'hello', deck: playerDeck, name: myName() }); } catch (e) { /* 無視 */ }
               netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
+              mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
             });
           });
           mmTimer = setTimeout(function () {
@@ -4008,6 +4098,7 @@
         p.on('open', function () {
           if (!mmActive) return;
           netStatus('ランダムマッチ：相手が来るのを待っています…（この画面のまま待ってね）');
+          mmUiPhase('相手が来るのを待っています');
           mmTimer = setTimeout(function () {
             if (!mmActive) return;
             mmCycles++;
@@ -4024,6 +4115,7 @@
           c.on('close', function () { if (conn === c && netMode === 'cpu') conn = null; }); // 切れた接続は空けて次の相手を受けられるようにする
           setupConn(true);
           netStatus('対戦相手が見つかりました！バトルを開始します…');
+          mmUiPhase('対戦相手が見つかりました！バトルを開始します');
         });
         p.on('error', function (err) {
           if (!mmActive) return;
@@ -4033,6 +4125,7 @@
             mmProbe();
           } else {
             mmStop();
+            mmUiHide();
             netStatus('接続エラーが発生しました（' + (err && err.type ? err.type : 'unknown') + '）。もう一度試してね');
           }
         });
@@ -4105,6 +4198,11 @@
       });
       document.getElementById('hostBtn').addEventListener('click', function () { hostRetry = 0; startHosting(); });
       document.getElementById('randomBtn').addEventListener('click', startRandomMatch);
+      document.getElementById('mmCancelBtn').addEventListener('click', function () {
+        cleanupNet();
+        mmUiHide();
+        netStatus('ランダムマッチをキャンセルしました');
+      });
       document.getElementById('joinBtn').addEventListener('click', startJoining);
       document.getElementById('roomCodeInput').addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') startJoining();
