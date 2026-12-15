@@ -299,6 +299,50 @@
       .admin-confirm p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; font-weight: 700; color: #fff; text-align: left; }
       .admin-confirm-row { display: flex; gap: 8px; }
       .admin-confirm-row .del-btn { min-height: 34px; padding: 6px 14px; font-size: 12.5px; }
+      /* ---------- キルスイッチ（サービス閉鎖） ---------- */
+      .kill-box { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.16); padding-top: 10px; }
+      .kill-head { font-size: 12.5px; font-weight: 900; color: var(--gold); margin-bottom: 4px; }
+      .kill-status { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; font-weight: 700; color: #eef2fb; }
+      .kill-status.closed { color: #ff9d94; }
+      .kill-btn {
+        appearance: none; cursor: pointer; width: 100%;
+        background: rgba(224,72,62,.18); color: #ffb3ab; border: 1.5px solid rgba(255,110,100,.7);
+        border-radius: 9px; font-family: inherit; font-size: 13px; font-weight: 900;
+        padding: 9px 14px; min-height: 40px;
+      }
+      .kill-btn.reopen { background: rgba(87,200,75,.16); color: #a9e8a0; border-color: rgba(87,200,75,.65); }
+      .kill-confirm {
+        margin-top: 8px; background: rgba(224,72,62,.13); border: 1px solid rgba(255,110,100,.6);
+        border-radius: 10px; padding: 9px 11px;
+      }
+      .kill-confirm[hidden] { display: none; }
+      .kill-confirm p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; font-weight: 700; color: #fff; text-align: left; }
+      /* ---------- 閉鎖画面（全画面） ---------- */
+      #closedOverlay {
+        position: fixed; inset: 0; z-index: 1000;
+        background: #0d1730; color: #f2f6ff;
+        display: flex; align-items: center; justify-content: center;
+        text-align: center; padding: 28px 22px calc(28px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        overflow-y: auto;
+      }
+      #closedOverlay[hidden] { display: none; }
+      .closed-inner { width: 100%; max-width: 340px; margin: auto; display: flex; flex-direction: column; align-items: center; }
+      .closed-mark { font-size: 40px; color: var(--gold); line-height: 1; margin-bottom: 14px; opacity: .9; }
+      .closed-inner h1 { margin: 0 0 10px; font-size: 26px; font-weight: 900; line-height: 1.4; color: #fff; }
+      .closed-sub { margin: 0 0 28px; font-size: 14px; line-height: 1.7; color: #c6d4f2; font-weight: 600; }
+      .closed-admin-link {
+        appearance: none; cursor: pointer; background: transparent; border: none;
+        color: #9db1d8; font-family: inherit; font-size: 12px; font-weight: 700;
+        text-decoration: underline; text-underline-offset: 3px; padding: 8px 10px; min-height: 36px;
+      }
+      .closed-admin-box { width: 100%; margin-top: 8px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 12px; }
+      .closed-admin-box[hidden] { display: none; }
+      .closed-admin-box .admin-auth-row input {
+        flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px;
+        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
+        color: #fff; font-family: inherit; font-size: 13px; font-weight: 700;
+      }
+      .closed-admin-box .admin-auth-row input::placeholder { color: rgba(255,255,255,.4); }
       .overlay.deck {
         justify-content: flex-start; overflow-y: auto; text-align: center;
         padding: 16px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -471,6 +515,20 @@
                 </div>
                 <p class="admin-msg" id="adminConfirmMsg"></p>
               </div>
+              <div class="kill-box" id="killBox">
+                <div class="kill-head">サービス閉鎖（キルスイッチ）</div>
+                <p class="kill-status" id="killStatus">現在：確認中…</p>
+                <button type="button" class="kill-btn" id="killToggleBtn">サービスを閉鎖する</button>
+                <div class="kill-confirm" id="killConfirm" hidden>
+                  <p id="killConfirmText"></p>
+                  <div class="admin-confirm-row">
+                    <button type="button" class="del-btn" id="killConfirmYes">はい、次へ</button>
+                    <button type="button" class="admin-mini-btn" id="killConfirmNo">キャンセル</button>
+                  </div>
+                  <p class="admin-msg" id="killConfirmMsg"></p>
+                </div>
+                <p class="admin-msg" id="killMsg"></p>
+              </div>
             </div>
           </div>
           <a class="pub-link" href="https://abinatsu39.github.io/mini-royale/" target="_blank" rel="noopener">
@@ -576,6 +634,23 @@
         <button class="ghost-btn" id="soundBtn">サウンド：ON</button>
         <button class="ghost-btn" id="deckBtnFoot">デッキ編成</button>
         <button class="ghost-btn" id="resetBtn">はじめから</button>
+      </div>
+    </div>
+
+    <div id="closedOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="closedTitle">
+      <div class="closed-inner">
+        <div class="closed-mark" aria-hidden="true">♛</div>
+        <h1 id="closedTitle">サービスを終了しました</h1>
+        <p class="closed-sub">ご利用ありがとうございました</p>
+        <button type="button" class="closed-admin-link" id="closedAdminLink">管理者の方はこちら（再開）</button>
+        <div class="closed-admin-box" id="closedAdminBox" hidden>
+          <div class="admin-auth-row">
+            <input id="closedKeyInput" type="password" placeholder="合言葉を入力" autocomplete="off" />
+            <button type="button" class="admin-mini-btn" id="closedReopenBtn">再開する</button>
+            <button type="button" class="admin-mini-btn" id="closedAdminCancelBtn">閉じる</button>
+          </div>
+          <p class="admin-msg" id="closedAdminMsg"></p>
+        </div>
       </div>
     </div>
 
@@ -1192,7 +1267,131 @@
           }
         } catch (e) { fail(); }
       }
+      /* ================= キルスイッチ（サービス閉鎖） =================
+         Firestore の config/global ドキュメントの closed フィールドが正本。
+         ドキュメントが無い・取得できない場合は「開いている」扱いにする
+         （フェイルオープン：通信エラーで全員が遊べなくなる事故を防ぐ）。
+         切り替えは {closed, modKey: 合言葉} を merge で set する。
+         通常プレイヤーの保存（players への fbSaveSelf）には一切影響しない。 */
+      var serviceClosed = false;
+      var serviceClosedState = 'unknown'; // 'unknown' | 'open' | 'closed' | 'error'（error は開いている扱い）
+      var killStep = 0; // 0=待機 / 1=閉鎖の1回目確認 / 2=閉鎖の2回目確認 / 3=再開の確認
+      function renderKillSwitch() {
+        var statusEl = document.getElementById('killStatus');
+        if (statusEl) {
+          if (serviceClosedState === 'closed') statusEl.textContent = '現在：閉鎖中（誰もゲームに入れません）';
+          else if (serviceClosedState === 'open') statusEl.textContent = '現在：サービス提供中';
+          else if (serviceClosedState === 'error') statusEl.textContent = '現在：サービス提供中（状態を確認できませんでした）';
+          else statusEl.textContent = '現在：確認中…';
+          statusEl.classList.toggle('closed', !!serviceClosed);
+        }
+        var btn = document.getElementById('killToggleBtn');
+        if (btn) {
+          btn.textContent = serviceClosed ? 'サービスを再開する' : 'サービスを閉鎖する';
+          btn.classList.toggle('reopen', !!serviceClosed);
+        }
+      }
+      function applyClosedOverlay() {
+        var ov = document.getElementById('closedOverlay');
+        if (ov) ov.hidden = !serviceClosed;
+        if (!serviceClosed) {
+          var box = document.getElementById('closedAdminBox');
+          if (box) box.hidden = true;
+          var msg = document.getElementById('closedAdminMsg');
+          if (msg) msg.textContent = '';
+          var inp = document.getElementById('closedKeyInput');
+          if (inp) inp.value = '';
+        }
+        renderKillSwitch();
+      }
+      function fbCheckClosed() {
+        var db = fbGetDb();
+        if (!db) { serviceClosed = false; serviceClosedState = 'error'; applyClosedOverlay(); return; }
+        try {
+          db.collection('config').doc('global').get()
+            .then(function (doc) {
+              if (doc && doc.exists) {
+                var d = doc.data() || {};
+                serviceClosed = d.closed === true;
+                serviceClosedState = serviceClosed ? 'closed' : 'open';
+              } else {
+                serviceClosed = false;
+                serviceClosedState = 'open';
+              }
+              applyClosedOverlay();
+            }, function () {
+              /* 取得失敗時はフェイルオープン（開いている扱い） */
+              serviceClosed = false;
+              serviceClosedState = 'error';
+              applyClosedOverlay();
+            });
+        } catch (e) {
+          serviceClosed = false;
+          serviceClosedState = 'error';
+          applyClosedOverlay();
+        }
+      }
+      function fbSetClosed(nextClosed, onDone) {
+        var db = fbGetDb();
+        var killMsgEl = document.getElementById('killMsg');
+        var closedMsgEl = document.getElementById('closedAdminMsg');
+        if (!db) {
+          if (killMsgEl) killMsgEl.textContent = '接続できませんでした。通信状態を確認して再度お試しください';
+          if (closedMsgEl) closedMsgEl.textContent = '接続できませんでした。通信状態を確認して再度お試しください';
+          if (onDone) onDone(false);
+          return;
+        }
+        try {
+          db.collection('config').doc('global').set({ closed: !!nextClosed, modKey: ADMIN_KEY }, { merge: true })
+            .then(function () {
+              serviceClosed = !!nextClosed;
+              serviceClosedState = serviceClosed ? 'closed' : 'open';
+              killStep = 0;
+              var conf = document.getElementById('killConfirm');
+              if (conf) conf.hidden = true;
+              if (killMsgEl) killMsgEl.textContent = '';
+              applyClosedOverlay();
+              if (onDone) onDone(true);
+            }, function () {
+              if (killMsgEl) killMsgEl.textContent = '切り替えできませんでした。通信状態を確認して再度お試しください';
+              if (closedMsgEl) closedMsgEl.textContent = '再開できませんでした。通信状態を確認して再度お試しください';
+              if (onDone) onDone(false);
+            });
+        } catch (e) {
+          if (killMsgEl) killMsgEl.textContent = '切り替えできませんでした。通信状態を確認して再度お試しください';
+          if (closedMsgEl) closedMsgEl.textContent = '再開できませんでした。通信状態を確認して再度お試しください';
+          if (onDone) onDone(false);
+        }
+      }
+      function showKillConfirm(step) {
+        killStep = step;
+        var box = document.getElementById('killConfirm');
+        var txt = document.getElementById('killConfirmText');
+        var yes = document.getElementById('killConfirmYes');
+        var msg = document.getElementById('killConfirmMsg');
+        if (msg) msg.textContent = '';
+        if (step === 1) {
+          if (txt) txt.textContent = '全員がゲームに入れなくなります。本当に閉鎖しますか？';
+          if (yes) yes.textContent = 'はい、次へ';
+        } else if (step === 2) {
+          if (txt) txt.textContent = '本当に閉鎖しますか？閉鎖すると、全員に「サービスを終了しました」画面が表示され、一切の操作ができなくなります。';
+          if (yes) yes.textContent = '本当に閉鎖する';
+        } else if (step === 3) {
+          if (txt) txt.textContent = 'サービスを再開しますか？再開すると全員がゲームに入れるようになります。';
+          if (yes) yes.textContent = '再開する';
+        }
+        if (box) {
+          box.hidden = false;
+          try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 無視 */ }
+        }
+      }
+      function hideKillConfirm() {
+        killStep = 0;
+        var box = document.getElementById('killConfirm');
+        if (box) box.hidden = true;
+      }
       function renderAdminList() {
+        renderKillSwitch();
         var btn = document.getElementById('adminBtn');
         if (btn) {
           btn.textContent = isAdmin ? '管理モード ON' : '管理';
@@ -1203,6 +1402,7 @@
         if (!isAdmin) {
           var conf0 = document.getElementById('adminConfirm');
           if (conf0) conf0.hidden = true;
+          hideKillConfirm();
           return;
         }
         var listEl = document.getElementById('adminList');
@@ -4108,6 +4308,7 @@
         if (state === 'over') {
           state = 'ready';
           document.getElementById('startOverlay').hidden = false;
+          fbCheckClosed(); // タイトル表示時に閉鎖状態を再確認する
         }
         document.getElementById('tip').textContent = 'デッキを更新したよ！';
       });
@@ -4241,6 +4442,7 @@
         onlineOverlay.hidden = true;
         document.getElementById('startOverlay').hidden = false;
         document.getElementById('againBtn').disabled = false;
+        fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
       }
       function hideLobbyOverlays() {
         document.getElementById('startOverlay').hidden = true;
@@ -4670,11 +4872,59 @@
           var box = document.getElementById('adminConfirm');
           if (box) box.hidden = true;
         });
+        /* ---------- キルスイッチの操作 ---------- */
+        var killToggleBtn = document.getElementById('killToggleBtn');
+        if (killToggleBtn) killToggleBtn.addEventListener('click', function () {
+          var msg = document.getElementById('killMsg');
+          if (msg) msg.textContent = '';
+          if (serviceClosed) showKillConfirm(3);
+          else showKillConfirm(1);
+        });
+        var killYesBtn = document.getElementById('killConfirmYes');
+        if (killYesBtn) killYesBtn.addEventListener('click', function () {
+          if (killStep === 1) { showKillConfirm(2); return; }
+          if (killStep === 2) { hideKillConfirm(); fbSetClosed(true); return; }
+          if (killStep === 3) { hideKillConfirm(); fbSetClosed(false); return; }
+        });
+        var killNoBtn = document.getElementById('killConfirmNo');
+        if (killNoBtn) killNoBtn.addEventListener('click', function () { hideKillConfirm(); });
+        /* ---------- 閉鎖画面の管理者用再開導線 ---------- */
+        var closedLink = document.getElementById('closedAdminLink');
+        var closedBox = document.getElementById('closedAdminBox');
+        var closedInput = document.getElementById('closedKeyInput');
+        var closedMsg = document.getElementById('closedAdminMsg');
+        function closeClosedAdmin() { if (closedBox) closedBox.hidden = true; if (closedMsg) closedMsg.textContent = ''; if (closedInput) closedInput.value = ''; }
+        if (closedLink) closedLink.addEventListener('click', function () {
+          if (closedBox) {
+            closedBox.hidden = !closedBox.hidden;
+            if (!closedBox.hidden && closedInput) { try { closedInput.focus(); } catch (e) { /* 無視 */ } }
+          }
+        });
+        var closedCancel = document.getElementById('closedAdminCancelBtn');
+        if (closedCancel) closedCancel.addEventListener('click', closeClosedAdmin);
+        function tryClosedReopen() {
+          if (!closedInput) return;
+          if (closedInput.value === ADMIN_KEY) {
+            if (closedMsg) closedMsg.textContent = '';
+            fbSetClosed(false, function (ok) {
+              if (ok) { closeClosedAdmin(); setAdminMode(true); }
+            });
+          } else {
+            if (closedMsg) closedMsg.textContent = '合言葉が違います';
+            closedInput.value = '';
+            try { closedInput.focus(); } catch (e) { /* 無視 */ }
+          }
+        }
+        var closedReopenBtn = document.getElementById('closedReopenBtn');
+        if (closedReopenBtn) closedReopenBtn.addEventListener('click', tryClosedReopen);
+        if (closedInput) closedInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); tryClosedReopen(); } });
+        renderKillSwitch();
       })();
       buildHand();
       updateRecordLabels();
       /* 世界ランキングを取得する。名前が設定済みなら自分の記録も登録しておく */
       fbFetchRanking();
+      fbCheckClosed(); // 起動時（タイトル画面表示時）に閉鎖状態を確認する。取得できない場合は開いている扱い
       if (myName()) fbSaveSelf(true);
       updateEnemyLabel();
       fitArena();
