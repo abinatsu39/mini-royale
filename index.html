@@ -416,6 +416,42 @@
       }
       .deck-btns { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
       .deck-btns .sub-btn { margin-top: 0; }
+      /* ---------- デッキ編成：テンプレート一覧（CPU_TEMPLATES 全28種） ---------- */
+      .tpl-sec { width: 100%; margin-bottom: 12px; text-align: left; }
+      .tpl-head { font-size: 12.5px; font-weight: 900; color: var(--gold); margin-bottom: 7px; text-align: center; }
+      .tpl-list {
+        max-height: 264px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        display: flex; flex-direction: column; gap: 7px;
+        border: 1px solid rgba(255,255,255,.16); border-radius: 12px; padding: 8px;
+        background: rgba(0,0,0,.22);
+      }
+      .tpl-item {
+        appearance: none; cursor: pointer; text-align: left; width: 100%; flex: none;
+        background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.16);
+        border-radius: 10px; padding: 8px 10px; color: #fff; font-family: inherit;
+        display: flex; flex-direction: column; gap: 2px;
+      }
+      .tpl-item.cur { border-color: var(--gold); background: rgba(255,201,60,.13); }
+      .tpl-item.pending { border-color: #ff9d94; background: rgba(224,72,62,.14); }
+      .tpl-top { display: flex; align-items: baseline; gap: 8px; }
+      .tpl-name { font-size: 14px; font-weight: 900; color: #fff; }
+      .tpl-item.cur .tpl-name::after { content: '（編成中）'; font-size: 10.5px; font-weight: 800; color: var(--gold); margin-left: 5px; }
+      .tpl-avg { font-size: 11.5px; font-weight: 800; color: var(--gold); white-space: nowrap; }
+      .tpl-style { font-size: 11.5px; font-weight: 700; color: #eef2fb; line-height: 1.45; }
+      .tpl-cards { font-size: 10.5px; font-weight: 600; color: #c6d4f2; line-height: 1.5; }
+      .tpl-confirm {
+        margin-bottom: 8px; background: rgba(255,201,60,.12); border: 1.5px solid var(--gold);
+        border-radius: 10px; padding: 9px 11px;
+      }
+      .tpl-confirm[hidden] { display: none; }
+      .tpl-confirm p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; font-weight: 700; color: #fff; text-align: left; }
+      .tpl-confirm-row { display: flex; gap: 8px; }
+      .tpl-yes, .tpl-no {
+        appearance: none; cursor: pointer; font-family: inherit; font-weight: 900;
+        border-radius: 8px; padding: 7px 16px; font-size: 13px; min-height: 36px;
+      }
+      .tpl-yes { background: var(--gold); color: #4a3200; border: 1.5px solid #fff2c4; }
+      .tpl-no { background: rgba(255,255,255,.10); color: #fff; border: 1.5px solid rgba(255,255,255,.45); }
       .big-btn.small { font-size: 16px; padding: 11px 34px; min-height: 46px; }
       .big-btn:disabled { filter: grayscale(.7); opacity: .55; box-shadow: none; }
 
@@ -698,9 +734,16 @@
           <h2 class="deck-title">デッキ編成</h2>
           <div class="deck-slots" id="deckSlots"></div>
           <div class="deck-meta">平均コスト <b id="avgCost">-</b>　／　<span id="deckCount">0 / 8</span>　（カードをタップで出し入れ）</div>
-          <div style="margin-bottom:12px;">
-            <button class="sub-btn" id="deckPresetPekka" style="margin-top:0; border-color:var(--gold); color:var(--gold);">ペッカ攻城プリセット（平均3.9）</button>
-            <div style="font-size:11px; color:#c6d4f2; margin-top:5px; font-weight:600;">P.E.K.K.A／攻城バーバリアン／ロイヤルゴースト／エレクトロウィザード／オーブン／アサシンユーノ／ザップ／ファイアボール</div>
+          <div class="tpl-sec">
+            <div class="tpl-head">テンプレート（CPUと同じ全28種・タップでセット）</div>
+            <div class="tpl-confirm" id="tplConfirm" hidden>
+              <p id="tplConfirmText"></p>
+              <div class="tpl-confirm-row">
+                <button type="button" class="tpl-yes" id="tplConfirmYes">セットする</button>
+                <button type="button" class="tpl-no" id="tplConfirmNo">やめる</button>
+              </div>
+            </div>
+            <div class="tpl-list" id="tplList"></div>
           </div>
           <input id="poolSearch" type="search" placeholder="カード名で検索（全カードから選べるよ）" style="width:100%; margin-bottom:10px; padding:9px 12px; border-radius:10px; border:1.5px solid rgba(255,255,255,.45); background:rgba(255,255,255,.10); color:#fff; font-family:inherit; font-size:14px; font-weight:700;" />
           <div class="pool" id="poolGrid"></div>
@@ -1542,21 +1585,46 @@
           .catch(function () { fbRankState = 'error'; renderRanking(); });
       }
       /* ================= 管理者モード（ランキングのソフトデリート） =================
-         合言葉は画面の通常表示には出さない（入力欄はパスワード形式）。
-         管理者モードはこの端末の localStorage にだけ保持する。
+         合言葉そのものはソースコードに一切持たない。管理者が入力した合言葉は
+         その端末の localStorage にだけ保持し、書き込み時に modKey として送る。
+         照合は Firestore のセキュリティルール側（サーバー側）で行われ、
+         間違った合言葉での書き込みはルールで拒否される。
          削除はドキュメントを消さず、{banned: true, modKey: 合言葉} を merge 送信する。 */
-      var ADMIN_KEY = 'リスと栗';
+      var adminKey = '';
+      try { adminKey = localStorage.getItem('minirowaiyaru_adminkey') || ''; } catch (e) { adminKey = ''; }
       var isAdmin = false;
-      try { isAdmin = localStorage.getItem('minirowaiyaru_admin') === '1'; } catch (e) { isAdmin = false; }
+      try { isAdmin = localStorage.getItem('minirowaiyaru_admin') === '1' && !!adminKey; } catch (e) { isAdmin = false; }
       var adminPendingBan = null; // {id, n} 確認待ちの削除対象
+      function storeAdminKey(k) {
+        adminKey = k || '';
+        try {
+          if (adminKey) localStorage.setItem('minirowaiyaru_adminkey', adminKey);
+          else localStorage.removeItem('minirowaiyaru_adminkey');
+        } catch (e) { /* 保存できない環境ではこの画面内だけ有効 */ }
+      }
       function setAdminMode(on) {
         isAdmin = !!on;
         try {
           if (isAdmin) localStorage.setItem('minirowaiyaru_admin', '1');
-          else localStorage.removeItem('minirowaiyaru_admin');
+          else { localStorage.removeItem('minirowaiyaru_admin'); storeAdminKey(''); }
         } catch (e) { /* 保存できない環境ではこの画面内だけ有効 */ }
         adminPendingBan = null;
         renderRanking();
+      }
+      /* 合言葉のサーバー側照合：config/global の現在値を読み取り、その値を
+         そのまま modKey 付きで書き戻す。ルールが正しい合言葉を要求するため、
+         合言葉が正しいときだけ成功する（状態は変わらない）。 */
+      function verifyAdminKey(candidate, onOk, onNg) {
+        var db = fbGetDb();
+        if (!db) { onNg('ランキングに接続できませんでした'); return; }
+        try {
+          var ref = db.collection('config').doc('global');
+          ref.get().then(function (snap) {
+            var cur = false;
+            try { if (snap && snap.exists) cur = !!((snap.data() || {}).closed); } catch (e) { cur = false; }
+            return ref.set({ closed: cur, modKey: candidate }, { merge: true });
+          }).then(function () { onOk(); }, function () { onNg('合言葉が違います'); });
+        } catch (e) { onNg('合言葉が違います'); }
       }
       function adminBanPlayer(id, name) {
         var db = fbGetDb();
@@ -1569,7 +1637,7 @@
         var fail = function () { if (msgEl) msgEl.textContent = '削除できませんでした。通信状態を確認して再度お試しください'; };
         try {
           var ref = db.collection('players').doc(id);
-          var payload = { banned: true, modKey: ADMIN_KEY };
+          var payload = { banned: true, modKey: adminKey };
           if (typeof ref.update === 'function') {
             ref.update(payload).then(done, function () {
               // update が使えない場合は merge 付き set に切り替える
@@ -1655,7 +1723,7 @@
           return;
         }
         try {
-          db.collection('config').doc('global').set({ closed: !!nextClosed, modKey: ADMIN_KEY }, { merge: true })
+          db.collection('config').doc('global').set({ closed: !!nextClosed, modKey: adminKey }, { merge: true })
             .then(function () {
               serviceClosed = !!nextClosed;
               serviceClosedState = serviceClosed ? 'closed' : 'open';
@@ -4614,6 +4682,8 @@
       function openDeck() {
         if (state === 'playing') { document.getElementById('tip').textContent = 'バトル中はデッキを変更できないよ'; return; }
         editDeck = playerDeck.slice();
+        pendingTpl = null;
+        tplConfirmEl.hidden = true;
         renderDeck();
         deckOverlay.hidden = false;
       }
@@ -4664,6 +4734,7 @@
         document.getElementById('avgCost').textContent = editDeck.length ? (sum / editDeck.length).toFixed(1) : '-';
         document.getElementById('deckCount').textContent = editDeck.length + ' / 8';
         document.getElementById('deckDone').disabled = editDeck.length !== 8;
+        markTemplateList();
       }
       document.getElementById('poolSearch').addEventListener('input', renderDeck);
       document.getElementById('deckBtn').addEventListener('click', openDeck);
@@ -4672,11 +4743,66 @@
         editDeck = randomDeck();
         renderDeck();
       });
-      document.getElementById('deckPresetPekka').addEventListener('click', function () {
-        editDeck = PEKKA_SIEGE_DECK.slice();
+      /* ================= テンプレート（敵CPUの CPU_TEMPLATES 全28種をそのまま流用） =================
+         一覧は CPU_TEMPLATES から生成し、型名・説明・平均コスト（CARDS の実コストから算出）・
+         構成カード名を表示する。タップで編成中デッキへセットされるが、今の編成と内容が
+         違う場合は誤タップ防止にインライン確認を一度挟む（従来のペッカ攻城プリセットと
+         同じく、確定は「決定」ボタンで records.deck に保存される）。 */
+      var tplListEl = document.getElementById('tplList');
+      var tplConfirmEl = document.getElementById('tplConfirm');
+      var tplConfirmText = document.getElementById('tplConfirmText');
+      var pendingTpl = null;
+      function tplAvg(t) {
+        var s = 0;
+        t.cards.forEach(function (k) { s += CARDS[k] ? CARDS[k].cost : 0; });
+        return (s / t.cards.length).toFixed(1);
+      }
+      function markTemplateList() {
+        if (!tplListEl || !tplListEl.children.length) return;
+        var cur = deckKeyOf(editDeck);
+        Array.prototype.forEach.call(tplListEl.children, function (row, i) {
+          var t = CPU_TEMPLATES[i];
+          if (!t) return;
+          row.classList.toggle('cur', deckKeyOf(t.cards) === cur);
+          row.classList.toggle('pending', !!pendingTpl && pendingTpl.id === t.id);
+        });
+      }
+      function applyTemplate(t) {
+        pendingTpl = null;
+        tplConfirmEl.hidden = true;
+        editDeck = t.cards.slice();
         sfx.deploy();
         renderDeck();
-        document.getElementById('tip').textContent = 'ペッカ攻城デッキをセットしたよ！「決定」で確定';
+        document.getElementById('tip').textContent = '「' + t.name + '」デッキをセットしたよ！「決定」で確定';
+      }
+      function requestTemplate(t) {
+        if (deckKeyOf(editDeck) === deckKeyOf(t.cards)) { applyTemplate(t); return; }
+        pendingTpl = t;
+        tplConfirmText.textContent = '「' + t.name + '」（平均' + tplAvg(t) + '）をセットすると、今編成中のデッキはこのテンプレートに置き換わります。セットしますか？';
+        tplConfirmEl.hidden = false;
+        markTemplateList();
+        tplConfirmEl.scrollIntoView({ block: 'nearest' });
+      }
+      CPU_TEMPLATES.forEach(function (t) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tpl-item';
+        var top = document.createElement('span'); top.className = 'tpl-top';
+        var nm = document.createElement('span'); nm.className = 'tpl-name'; nm.textContent = t.name;
+        var avg = document.createElement('span'); avg.className = 'tpl-avg'; avg.textContent = '平均 ' + tplAvg(t);
+        top.appendChild(nm); top.appendChild(avg);
+        var st = document.createElement('span'); st.className = 'tpl-style'; st.textContent = t.style;
+        var cd = document.createElement('span'); cd.className = 'tpl-cards';
+        cd.textContent = t.cards.map(function (k) { return CARDS[k] ? CARDS[k].name : k; }).join('／');
+        b.appendChild(top); b.appendChild(st); b.appendChild(cd);
+        b.addEventListener('click', function () { requestTemplate(t); });
+        tplListEl.appendChild(b);
+      });
+      document.getElementById('tplConfirmYes').addEventListener('click', function () { if (pendingTpl) applyTemplate(pendingTpl); });
+      document.getElementById('tplConfirmNo').addEventListener('click', function () {
+        pendingTpl = null;
+        tplConfirmEl.hidden = true;
+        markTemplateList();
       });
       document.getElementById('deckDone').addEventListener('click', function () {
         if (editDeck.length !== 8) return;
@@ -5434,15 +5560,19 @@
         function closeAuth() { if (authBox) authBox.hidden = true; if (authMsg) authMsg.textContent = ''; if (keyInput) keyInput.value = ''; }
         function tryAuth() {
           if (!keyInput) return;
-          if (keyInput.value === ADMIN_KEY) {
+          var candidate = keyInput.value;
+          if (!candidate) { if (authMsg) authMsg.textContent = '合言葉を入力してください'; return; }
+          if (authMsg) authMsg.textContent = '確認中…';
+          verifyAdminKey(candidate, function () {
+            storeAdminKey(candidate);
             closeAuth();
             setAdminMode(true);
             fbFetchRanking();
-          } else {
-            if (authMsg) authMsg.textContent = '合言葉が違います';
+          }, function (msg) {
+            if (authMsg) authMsg.textContent = msg;
             keyInput.value = '';
             try { keyInput.focus(); } catch (e) { /* 無視 */ }
-          }
+          });
         }
         if (adminBtn) adminBtn.addEventListener('click', function () {
           if (isAdmin) { closeAuth(); setAdminMode(false); return; }
@@ -5499,16 +5629,21 @@
         if (closedCancel) closedCancel.addEventListener('click', closeClosedAdmin);
         function tryClosedReopen() {
           if (!closedInput) return;
-          if (closedInput.value === ADMIN_KEY) {
-            if (closedMsg) closedMsg.textContent = '';
-            fbSetClosed(false, function (ok) {
-              if (ok) { closeClosedAdmin(); setAdminMode(true); }
-            });
-          } else {
-            if (closedMsg) closedMsg.textContent = '合言葉が違います';
-            closedInput.value = '';
-            try { closedInput.focus(); } catch (e) { /* 無視 */ }
-          }
+          var candidate = closedInput.value;
+          if (!candidate) { if (closedMsg) closedMsg.textContent = '合言葉を入力してください'; return; }
+          if (!fbGetDb()) { if (closedMsg) closedMsg.textContent = '接続できませんでした。通信状態を確認して再度お試しください'; return; }
+          var prevKey = adminKey;
+          adminKey = candidate; // fbSetClosed は adminKey を modKey として送り、照合はルール側で行われる
+          if (closedMsg) closedMsg.textContent = '確認中…';
+          fbSetClosed(false, function (ok) {
+            if (ok) { storeAdminKey(candidate); closeClosedAdmin(); setAdminMode(true); }
+            else {
+              adminKey = prevKey;
+              if (closedMsg) closedMsg.textContent = '合言葉が違います';
+              closedInput.value = '';
+              try { closedInput.focus(); } catch (e) { /* 無視 */ }
+            }
+          });
         }
         var closedReopenBtn = document.getElementById('closedReopenBtn');
         if (closedReopenBtn) closedReopenBtn.addEventListener('click', tryClosedReopen);
