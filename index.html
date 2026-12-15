@@ -251,6 +251,41 @@
       .rank-row.me { color: var(--gold); }
       .rank-self { margin: 6px 0 0; font-size: 12px; color: #c6d4f2; font-weight: 700; }
       .rank-note { margin: 4px 0 0; font-size: 10.5px; color: #9db1d8; line-height: 1.6; font-weight: 600; }
+      .rank-more-btn {
+        appearance: none; cursor: pointer; width: 100%; margin-top: 9px;
+        background: rgba(255,201,60,.14); color: var(--gold);
+        border: 1px solid rgba(255,201,60,.55); border-radius: 9px;
+        font-family: inherit; font-size: 12.5px; font-weight: 800;
+        padding: 8px 12px; min-height: 36px;
+      }
+      .title-sound-btn {
+        appearance: none; cursor: pointer; margin-top: 12px;
+        background: transparent; color: #9db1d8; border: 1px solid rgba(255,255,255,.28);
+        border-radius: 8px; font-family: inherit; font-size: 12px; font-weight: 700;
+        padding: 6px 14px; min-height: 34px;
+      }
+      /* ---------- ランキング一覧・戦績パネル ---------- */
+      .panel-self { margin: 0 0 10px; font-size: 13.5px; font-weight: 800; color: var(--gold); }
+      .panel-note { margin: 0 0 12px; font-size: 12px; line-height: 1.7; color: #c6d4f2; font-weight: 600; max-width: 340px; text-align: left; }
+      .panel-list { width: 100%; max-width: 340px; text-align: left; margin-bottom: 6px; }
+      .panel-list .rank-row { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+      .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 340px; margin-bottom: 4px; }
+      .stat-cell { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 9px 6px; }
+      .stat-cell .stat-num { font-size: 17px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+      .stat-cell .stat-lbl { font-size: 11px; font-weight: 700; color: #9db1d8; margin-top: 2px; }
+      .panel-sec-head { width: 100%; max-width: 340px; text-align: left; font-size: 13px; font-weight: 900; color: var(--gold); margin: 12px 0 3px; }
+      .deck-use-row { width: 100%; max-width: 340px; text-align: left; font-size: 12.5px; font-weight: 700; color: #eef2fb; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.07); line-height: 1.55; }
+      .deck-use-row .du-count { color: var(--gold); font-weight: 900; white-space: nowrap; }
+      .deck-use-row .du-cards { color: #c6d4f2; font-size: 11.5px; font-weight: 600; }
+      .hist-row { display: flex; align-items: baseline; gap: 8px; width: 100%; max-width: 340px; text-align: left; font-size: 12.5px; font-weight: 700; color: #eef2fb; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+      .hist-row .h-date { color: #9db1d8; font-size: 11px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .hist-row .h-foe { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .hist-row .h-kind { color: #9db1d8; font-size: 11px; font-weight: 700; white-space: nowrap; }
+      .hist-row .h-res { font-weight: 900; white-space: nowrap; }
+      .hist-row .h-res.win { color: var(--gold); }
+      .hist-row .h-res.lose { color: #8fa8d8; }
+      .hist-row .h-res.draw { color: #c6d4f2; }
+      .panel-empty { width: 100%; max-width: 340px; text-align: left; font-size: 12.5px; color: #c6d4f2; font-weight: 600; line-height: 1.7; padding: 4px 0; }
       .rank-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
       .rank-head-row .rank-head { margin-bottom: 0; }
       .admin-btn {
@@ -486,6 +521,8 @@
           <button class="big-btn" id="startBtn">バトル開始</button>
           <button class="sub-btn" id="onlineBtn" style="border-color:var(--gold); color:var(--gold);">オンライン対戦</button>
           <button class="sub-btn" id="deckBtn">デッキ編成</button>
+          <button class="sub-btn" id="statsBtn">戦績</button>
+          <button type="button" class="title-sound-btn" id="soundBtnTitle">サウンド：ON</button>
           <p class="record-line" id="recordLine">トロフィー 0</p>
           <p class="record-line" id="foeLine" style="color:#c6d4f2;">次の相手：-</p>
           <div class="rank-box" id="rankBox">
@@ -496,6 +533,7 @@
             <div id="rankList"></div>
             <p class="rank-self" id="rankSelf">あなたのレート 1600</p>
             <p class="rank-note">ランダムマッチで勝つとレート+30、負けると-30（1600スタート）。全プレイヤーの記録をもとにした世界ランキングです。</p>
+            <button type="button" class="rank-more-btn" id="rankMoreBtn">ランキングを見る（上位20位まで）</button>
             <div class="admin-auth" id="adminAuth" hidden>
               <div class="admin-auth-row">
                 <input id="adminKeyInput" type="password" placeholder="合言葉を入力" autocomplete="off" />
@@ -607,6 +645,20 @@
             <button class="sub-btn" id="deckRandom">おまかせ</button>
             <button class="big-btn small" id="deckDone">決定</button>
           </div>
+        </div>
+
+        <div class="overlay deck" id="rankOverlay" hidden>
+          <h2 class="deck-title">世界ランキング</h2>
+          <p class="panel-self" id="rankPanelSelf"></p>
+          <div class="panel-list" id="rankPanelList"></div>
+          <button class="sub-btn" id="rankCloseBtn">閉じる</button>
+        </div>
+
+        <div class="overlay deck" id="statsOverlay" hidden>
+          <h2 class="deck-title">オンライン戦績</h2>
+          <p class="panel-note">オンライン対戦（ランダムマッチ・部屋コード対戦）のみの記録です。CPU戦は含まれません。記録はこの端末に保存されます。</p>
+          <div id="statsBody" style="width:100%; max-width:340px; display:flex; flex-direction:column; align-items:center;"></div>
+          <button class="sub-btn" id="statsCloseBtn">閉じる</button>
         </div>
       </div>
 
@@ -1105,6 +1157,178 @@
         var el = document.getElementById('allyName');
         if (el) el.textContent = myName() || 'あなた';
       }
+      /* ================= オンライン戦績（端末に保存） =================
+         オンライン対戦（ランダムマッチ＋部屋コード対戦）の結果だけを記録する。
+         CPU戦は対象外。トロフィー等の records とは別に localStorage へ保存する。
+         記録項目：通算勝敗・引き分け、勝率（表示時に計算）、現在の連勝数・最大連勝、
+         使用デッキごとの使用回数（対戦開始時点の自デッキ）、直近の対戦履歴20件。 */
+      var stats = { w: 0, l: 0, d: 0, streak: 0, bestStreak: 0, decks: {}, history: [] };
+      try {
+        var savedStats = JSON.parse(localStorage.getItem('minirowaiyaru_stats'));
+        if (savedStats && typeof savedStats === 'object') {
+          ['w', 'l', 'd', 'streak', 'bestStreak'].forEach(function (k) {
+            if (typeof savedStats[k] === 'number' && isFinite(savedStats[k]) && savedStats[k] >= 0) stats[k] = Math.floor(savedStats[k]);
+          });
+          if (savedStats.decks && typeof savedStats.decks === 'object') stats.decks = savedStats.decks;
+          if (Array.isArray(savedStats.history)) stats.history = savedStats.history.slice(0, 20);
+        }
+      } catch (e) { /* 保存できない環境では戦績なしで続行 */ }
+      function saveStats() {
+        try { localStorage.setItem('minirowaiyaru_stats', JSON.stringify(stats)); } catch (e) { /* 無視 */ }
+      }
+      var battleDeckSnapshot = null; // 対戦開始時点の自デッキ（戦績の「使用デッキ」記録用）
+      function deckKeyOf(deck) { return deck.slice().sort().join(','); }
+      function recordOnlineResult(winner) {
+        var res = winner === 'ally' ? 'win' : (winner === 'enemy' ? 'lose' : 'draw');
+        if (res === 'win') {
+          stats.w++;
+          stats.streak++;
+          if (stats.streak > stats.bestStreak) stats.bestStreak = stats.streak;
+        } else if (res === 'lose') {
+          stats.l++;
+          stats.streak = 0;
+        } else {
+          stats.d++;
+          stats.streak = 0;
+        }
+        var deck = (battleDeckSnapshot && validDeck(battleDeckSnapshot)) ? battleDeckSnapshot : playerDeck;
+        if (validDeck(deck)) {
+          var key = deckKeyOf(deck);
+          if (!stats.decks[key] || typeof stats.decks[key] !== 'object') stats.decks[key] = { n: 0, cards: deck.slice() };
+          stats.decks[key].n = (stats.decks[key].n | 0) + 1;
+          stats.decks[key].cards = deck.slice();
+        }
+        stats.history.unshift({
+          foe: foeName || 'プレイヤー',
+          res: res,
+          kind: netBattleKind === 'random' ? 'random' : 'room',
+          t: Date.now()
+        });
+        if (stats.history.length > 20) stats.history.length = 20;
+        saveStats();
+      }
+      function fmtHistDate(t) {
+        var d = new Date(t);
+        if (isNaN(d.getTime())) return '';
+        var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+        return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hh + ':' + mm;
+      }
+      function renderStats() {
+        var body = document.getElementById('statsBody');
+        if (!body) return;
+        body.innerHTML = '';
+        var total = stats.w + stats.l + stats.d;
+        var grid = document.createElement('div');
+        grid.className = 'stats-grid';
+        [
+          [total + ' 戦', 'オンライン通算'],
+          [stats.w + '勝 ' + stats.l + '敗 ' + stats.d + '分', '勝敗・引き分け'],
+          [total ? Math.round(stats.w / total * 100) + '%' : '—', '勝率'],
+          [stats.streak + ' 連勝', '現在の連勝'],
+          [stats.bestStreak + ' 連勝', '最大連勝'],
+          [records.rating + '', '現在のレート']
+        ].forEach(function (cell) {
+          var c = document.createElement('div');
+          c.className = 'stat-cell';
+          var num = document.createElement('div');
+          num.className = 'stat-num';
+          num.textContent = cell[0];
+          var lbl = document.createElement('div');
+          lbl.className = 'stat-lbl';
+          lbl.textContent = cell[1];
+          c.appendChild(num); c.appendChild(lbl);
+          grid.appendChild(c);
+        });
+        body.appendChild(grid);
+        var deckHead = document.createElement('div');
+        deckHead.className = 'panel-sec-head';
+        deckHead.textContent = 'よく使うデッキ';
+        body.appendChild(deckHead);
+        var deckKeys = Object.keys(stats.decks).filter(function (k) { return stats.decks[k] && (stats.decks[k].n | 0) > 0; });
+        deckKeys.sort(function (a, b) { return stats.decks[b].n - stats.decks[a].n; });
+        if (!deckKeys.length) {
+          var de = document.createElement('div');
+          de.className = 'panel-empty';
+          de.textContent = 'まだオンライン対戦の記録がありません';
+          body.appendChild(de);
+        } else {
+          deckKeys.slice(0, 5).forEach(function (k) {
+            var info = stats.decks[k];
+            var row = document.createElement('div');
+            row.className = 'deck-use-row';
+            var cnt = document.createElement('span');
+            cnt.className = 'du-count';
+            cnt.textContent = info.n + '回　';
+            var cards = document.createElement('span');
+            cards.className = 'du-cards';
+            cards.textContent = (Array.isArray(info.cards) ? info.cards : []).map(function (id) { return CARDS[id] ? CARDS[id].name : id; }).join('／');
+            row.appendChild(cnt); row.appendChild(cards);
+            body.appendChild(row);
+          });
+        }
+        var histHead = document.createElement('div');
+        histHead.className = 'panel-sec-head';
+        histHead.textContent = '最近の対戦履歴';
+        body.appendChild(histHead);
+        if (!stats.history.length) {
+          var he = document.createElement('div');
+          he.className = 'panel-empty';
+          he.textContent = 'まだ対戦履歴がありません';
+          body.appendChild(he);
+        } else {
+          stats.history.forEach(function (h) {
+            var row = document.createElement('div');
+            row.className = 'hist-row';
+            var dt = document.createElement('span');
+            dt.className = 'h-date';
+            dt.textContent = fmtHistDate(h.t);
+            var foe = document.createElement('span');
+            foe.className = 'h-foe';
+            foe.textContent = h.foe || 'プレイヤー';
+            var kind = document.createElement('span');
+            kind.className = 'h-kind';
+            kind.textContent = h.kind === 'random' ? 'ランダム' : '部屋';
+            var res = document.createElement('span');
+            res.className = 'h-res ' + h.res;
+            res.textContent = h.res === 'win' ? '勝ち' : (h.res === 'lose' ? '負け' : '引き分け');
+            row.appendChild(dt); row.appendChild(foe); row.appendChild(kind); row.appendChild(res);
+            body.appendChild(row);
+          });
+        }
+      }
+      /* ランキング一覧パネル（上位20件）の描画。fbAll は banned 除外済みの取得結果 */
+      function renderRankPanel() {
+        var listEl = document.getElementById('rankPanelList');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        if (fbRankState === 'ok') {
+          if (!fbAll.length) {
+            var emptyRow = document.createElement('div');
+            emptyRow.className = 'rank-row';
+            emptyRow.textContent = 'まだ記録がありません';
+            listEl.appendChild(emptyRow);
+          }
+          fbAll.slice(0, 20).forEach(function (e, i) {
+            var row = document.createElement('div');
+            row.className = 'rank-row' + (e.me ? ' me' : '');
+            var rk = document.createElement('span'); rk.className = 'rank-no'; rk.textContent = (i + 1) + '位';
+            var nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = e.me ? (myName() ? e.n + '（あなた）' : 'あなた') : e.n;
+            var rt = document.createElement('span'); rt.className = 'rank-rate'; rt.textContent = e.r;
+            row.appendChild(rk); row.appendChild(nm); row.appendChild(rt);
+            listEl.appendChild(row);
+          });
+        } else {
+          var msgRow = document.createElement('div');
+          msgRow.className = 'rank-row';
+          msgRow.textContent = fbRankState === 'error' ? 'ランキングに接続できませんでした' : '読み込み中…';
+          listEl.appendChild(msgRow);
+        }
+        var selfEl = document.getElementById('rankPanelSelf');
+        if (selfEl) {
+          selfEl.textContent = 'あなた：レート ' + records.rating +
+            ((fbRankState === 'ok' && fbMyRank) ? '（世界 ' + fbMyRank + '位）' : '');
+        }
+      }
       /* ================= レート＆世界ランキング（ランダムマッチ／Firebase） =================
          レートは1600スタート、ランダムマッチの勝ち+30／負け-30（引き分け±0）。
          世界ランキングの正本は Firebase Firestore の players コレクション。
@@ -1482,6 +1706,7 @@
         var rateEl = document.getElementById('myRateLine');
         if (rateEl) rateEl.textContent = 'あなたのレート：' + records.rating + '（ランダムマッチで勝ち+30／負け-30）';
         renderAdminList();
+        renderRankPanel();
       }
       function validDeck(d) {
         if (!d || d.length !== 8) return false;
@@ -1593,13 +1818,38 @@
         return null;
       }
 
-      /* ================= サウンド ================= */
-      var audioCtx = null, soundOn = true;
-      function beep(freq, dur, type, vol, slide) {
-        if (!soundOn) return;
+      /* ================= サウンド =================
+         効果音は WebAudio の合成音のみ（外部ファイルなし）。音量は控えめ。
+         ON/OFF は端末（localStorage）に保存する。iOS の自動再生制限に配慮し、
+         AudioContext は最初のユーザー操作（pointerdown）で生成・再開する。 */
+      var audioCtx = null;
+      var soundOn = true;
+      try { soundOn = localStorage.getItem('minirowaiyaru_sound') !== '0'; } catch (e) { soundOn = true; }
+      function ensureAudio() {
         try {
           if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
           if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) { /* 音が出ない環境では無視 */ }
+        return audioCtx;
+      }
+      document.addEventListener('pointerdown', function () { if (soundOn) ensureAudio(); }, false);
+      function renderSoundBtns() {
+        var label = soundOn ? 'サウンド：ON' : 'サウンド：OFF';
+        var b1 = document.getElementById('soundBtn');
+        if (b1) b1.textContent = label;
+        var b2 = document.getElementById('soundBtnTitle');
+        if (b2) b2.textContent = label;
+      }
+      function setSound(on) {
+        soundOn = !!on;
+        try { localStorage.setItem('minirowaiyaru_sound', soundOn ? '1' : '0'); } catch (e) { /* 無視 */ }
+        renderSoundBtns();
+        if (soundOn) { ensureAudio(); beep(660, 0.08, 'square', 0.05); }
+      }
+      function beep(freq, dur, type, vol, slide) {
+        if (!soundOn) return;
+        try {
+          if (!ensureAudio()) return;
           var o = audioCtx.createOscillator(), g = audioCtx.createGain();
           o.type = type || 'square'; o.frequency.value = freq;
           if (slide) o.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
@@ -1610,6 +1860,8 @@
         } catch (e) { /* 音が出ない環境では無視 */ }
       }
       var sfx = {
+        tap:    function () { beep(740, 0.05, 'square', 0.03, 980); },
+        draw:   function () { beep(440, 0.2, 'square', 0.05); setTimeout(function(){ beep(440, 0.3, 'square', 0.05); }, 190); },
         deploy: function () { beep(520, 0.09, 'square', 0.05, 760); },
         spell:  function () { beep(220, 0.25, 'sawtooth', 0.06, 60); },
         tower:  function () { beep(140, 0.5, 'sawtooth', 0.09, 40); setTimeout(function(){ beep(90, 0.6, 'square', 0.07, 30); }, 90); },
@@ -4324,7 +4576,7 @@
         document.getElementById('resultCrowns').innerHTML = html;
         if (winner === 'ally') { title.textContent = '勝利！'; title.className = 'win'; sfx.win(); }
         else if (winner === 'enemy') { title.textContent = '敗北…'; title.className = 'lose'; sfx.lose(); }
-        else { title.textContent = '引き分け'; title.className = ''; }
+        else { title.textContent = '引き分け'; title.className = ''; sfx.draw(); }
         // 対戦記録を保存
         var delta = 0;
         if (winner === 'ally') { records.w++; delta = 30; }
@@ -4341,6 +4593,7 @@
         if (typeof aiLearn !== 'undefined') aiLearn.games++;
         records.crowns += crowns;
         saveRecords();
+        if (isOnline) recordOnlineResult(winner); // オンライン対戦のみ戦績へ記録（CPU戦は対象外）
         updateRecordLabels();
         // ランダムマッチでレートが変動したら、自分の最新状態を世界ランキングへ保存する
         if (isOnline && netBattleKind === 'random') fbSaveSelf(true);
@@ -4404,11 +4657,10 @@
         resetGame();
         state = 'playing';
       });
-      document.getElementById('soundBtn').addEventListener('click', function () {
-        soundOn = !soundOn;
-        this.textContent = soundOn ? 'サウンド：ON' : 'サウンド：OFF';
-        if (soundOn) beep(660, 0.08, 'square', 0.05);
-      });
+      document.getElementById('soundBtn').addEventListener('click', function () { setSound(!soundOn); });
+      var soundBtnTitleEl = document.getElementById('soundBtnTitle');
+      if (soundBtnTitleEl) soundBtnTitleEl.addEventListener('click', function () { setSound(!soundOn); });
+      renderSoundBtns();
 
       /* ================= オンライン対戦（PeerJS） =================
          方式：ホスト権威型。ホストのブラウザが試合を計算し、ゲストは
@@ -4440,6 +4692,10 @@
         state = 'ready';
         document.getElementById('resultOverlay').hidden = true;
         onlineOverlay.hidden = true;
+        var ro = document.getElementById('rankOverlay');
+        if (ro) ro.hidden = true;
+        var so = document.getElementById('statsOverlay');
+        if (so) so.hidden = true;
         document.getElementById('startOverlay').hidden = false;
         document.getElementById('againBtn').disabled = false;
         fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
@@ -4454,6 +4710,7 @@
         if (!guestDeck) return;
         mmStop();
         netMode = 'host'; netDead = false;
+        battleDeckSnapshot = playerDeck.slice(); // 戦績用：対戦開始時点の自デッキを記録
         hideLobbyOverlays();
         resetGame(guestDeck);
         state = 'playing';
@@ -4464,6 +4721,7 @@
       function startGuestBattle() {
         mmStop();
         netMode = 'guest'; netDead = false;
+        battleDeckSnapshot = playerDeck.slice(); // 戦績用：対戦開始時点の自デッキを記録
         prevTowerAlive = {};
         hideLobbyOverlays();
         resetGame();
@@ -4919,6 +5177,37 @@
         if (closedReopenBtn) closedReopenBtn.addEventListener('click', tryClosedReopen);
         if (closedInput) closedInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); tryClosedReopen(); } });
         renderKillSwitch();
+      })();
+      /* ---------- ランキング一覧・戦績パネルの開閉 ---------- */
+      (function () {
+        var rankOverlay = document.getElementById('rankOverlay');
+        var statsOverlay = document.getElementById('statsOverlay');
+        var moreBtn = document.getElementById('rankMoreBtn');
+        if (moreBtn) moreBtn.addEventListener('click', function () {
+          renderRankPanel();
+          if (rankOverlay) rankOverlay.hidden = false;
+          sfx.tap();
+        });
+        var rankClose = document.getElementById('rankCloseBtn');
+        if (rankClose) rankClose.addEventListener('click', function () {
+          if (rankOverlay) rankOverlay.hidden = true;
+          sfx.tap();
+        });
+        var statsBtn = document.getElementById('statsBtn');
+        if (statsBtn) statsBtn.addEventListener('click', function () {
+          renderStats();
+          if (statsOverlay) statsOverlay.hidden = false;
+          sfx.tap();
+        });
+        var statsClose = document.getElementById('statsCloseBtn');
+        if (statsClose) statsClose.addEventListener('click', function () {
+          if (statsOverlay) statsOverlay.hidden = true;
+          sfx.tap();
+        });
+        var onlineBtnEl = document.getElementById('onlineBtn');
+        if (onlineBtnEl) onlineBtnEl.addEventListener('click', function () { sfx.tap(); });
+        var deckBtnEl = document.getElementById('deckBtn');
+        if (deckBtnEl) deckBtnEl.addEventListener('click', function () { sfx.tap(); });
       })();
       buildHand();
       updateRecordLabels();
