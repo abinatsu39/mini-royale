@@ -419,6 +419,60 @@
       .big-btn.small { font-size: 16px; padding: 11px 34px; min-height: 46px; }
       .big-btn:disabled { filter: grayscale(.7); opacity: .55; box-shadow: none; }
 
+      /* ---------- CPU難易度（タイトル画面のセレクタ） ---------- */
+      .diff-box { width: 100%; max-width: 340px; margin-bottom: 12px; }
+      .diff-label { font-size: 12px; font-weight: 800; color: #c6d4f2; margin-bottom: 6px; }
+      .diff-seg { display: flex; gap: 6px; }
+      .diff-seg button {
+        flex: 1; appearance: none; cursor: pointer; min-height: 40px;
+        background: rgba(255,255,255,.08); color: #c6d4f2;
+        border: 2px solid rgba(255,255,255,.25); border-radius: 10px;
+        font-family: inherit; font-size: 14px; font-weight: 900;
+      }
+      .diff-seg button.on { background: rgba(255,201,60,.18); border-color: var(--gold); color: var(--gold); }
+
+      /* ---------- カード図鑑 ---------- */
+      .zukan-search {
+        width: 100%; max-width: 340px; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px;
+        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
+        color: #fff; font-family: inherit; font-size: 14px; font-weight: 700;
+      }
+      .zukan-search::placeholder { color: rgba(255,255,255,.45); }
+      .zk-chips { display: flex; gap: 6px; width: 100%; max-width: 340px; margin-bottom: 10px; }
+      .zk-chip {
+        flex: 1; appearance: none; cursor: pointer; min-height: 36px;
+        background: rgba(255,255,255,.08); color: #c6d4f2;
+        border: 2px solid rgba(255,255,255,.22); border-radius: 999px;
+        font-family: inherit; font-size: 13px; font-weight: 900;
+      }
+      .zk-chip.on { background: rgba(255,201,60,.18); border-color: var(--gold); color: var(--gold); }
+      .zk-sortrow {
+        display: flex; align-items: center; gap: 8px; width: 100%; max-width: 340px; margin-bottom: 10px;
+        font-size: 12.5px; font-weight: 800; color: #c6d4f2;
+      }
+      .zk-sortrow select {
+        flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px; min-height: 38px;
+        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
+        color: #fff; font-family: inherit; font-size: 13px; font-weight: 700;
+      }
+      .zk-sortrow select option { color: #14213f; }
+      .zukan-detail {
+        width: 100%; max-width: 340px; text-align: left; margin-bottom: 12px;
+        background: rgba(255,255,255,.08); border: 2px solid var(--gold); border-radius: 12px;
+        padding: 12px 14px;
+      }
+      .zukan-detail[hidden] { display: none; }
+      .zk-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+      .zk-head canvas { display: block; flex: none; }
+      .zk-name { font-size: 17px; font-weight: 900; color: #fff; line-height: 1.3; }
+      .zk-type { font-size: 12px; font-weight: 800; color: var(--gold); }
+      .zk-cost { margin-left: auto; flex: none; font-size: 11px; font-weight: 800; color: #c6d4f2; text-align: center; }
+      .zk-cost b { display: block; font-size: 20px; color: #f3a7ff; line-height: 1.1; }
+      .zk-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.09); font-size: 13px; }
+      .zk-row .k { color: #9db1d8; font-weight: 700; flex: none; }
+      .zk-row .v { color: #fff; font-weight: 800; text-align: right; }
+      .zk-note { margin: 8px 0 0; font-size: 12px; line-height: 1.7; color: #c6d4f2; font-weight: 600; }
+
       /* ---------- オンライン対戦 ---------- */
       .online-sec {
         background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
@@ -518,9 +572,18 @@
             <b>3.</b> 敵タワーを壊すとクラウン獲得<br />
             <b>4.</b> キングタワーを落とせば即勝利！
           </div>
+          <div class="diff-box">
+            <div class="diff-label">CPUの強さ（CPU戦のときだけ）</div>
+            <div class="diff-seg" id="diffSeg">
+              <button type="button" data-diff="easy">よわい</button>
+              <button type="button" data-diff="normal">ふつう</button>
+              <button type="button" data-diff="hard">つよい</button>
+            </div>
+          </div>
           <button class="big-btn" id="startBtn">バトル開始</button>
           <button class="sub-btn" id="onlineBtn" style="border-color:var(--gold); color:var(--gold);">オンライン対戦</button>
           <button class="sub-btn" id="deckBtn">デッキ編成</button>
+          <button class="sub-btn" id="zukanBtn">カード図鑑</button>
           <button class="sub-btn" id="statsBtn">戦績</button>
           <button type="button" class="title-sound-btn" id="soundBtnTitle">サウンド：ON</button>
           <p class="record-line" id="recordLine">トロフィー 0</p>
@@ -659,6 +722,32 @@
           <p class="panel-note">オンライン対戦（ランダムマッチ・部屋コード対戦）のみの記録です。CPU戦は含まれません。記録はこの端末に保存されます。</p>
           <div id="statsBody" style="width:100%; max-width:340px; display:flex; flex-direction:column; align-items:center;"></div>
           <button class="sub-btn" id="statsCloseBtn">閉じる</button>
+        </div>
+
+        <div class="overlay deck" id="zukanOverlay" hidden>
+          <h2 class="deck-title">カード図鑑</h2>
+          <p class="panel-note">全カードの数値は、このゲーム内の実装値そのままです。カードをタップすると詳細が見られます。</p>
+          <input id="zukanSearch" class="zukan-search" type="search" placeholder="カード名で検索" autocomplete="off" />
+          <div class="zk-chips" id="zukanChips">
+            <button type="button" class="zk-chip on" data-zt="all">すべて</button>
+            <button type="button" class="zk-chip" data-zt="unit">ユニット</button>
+            <button type="button" class="zk-chip" data-zt="building">建物</button>
+            <button type="button" class="zk-chip" data-zt="spell">呪文</button>
+          </div>
+          <div class="zk-sortrow">
+            <label for="zukanSort">並び替え</label>
+            <select id="zukanSort">
+              <option value="def">収録順</option>
+              <option value="costAsc">コストが安い順</option>
+              <option value="costDesc">コストが高い順</option>
+              <option value="hpDesc">HPが高い順</option>
+              <option value="name">名前順</option>
+            </select>
+            <span id="zukanCount"></span>
+          </div>
+          <div class="zukan-detail" id="zukanDetail" hidden></div>
+          <div class="pool" id="zukanGrid"></div>
+          <button class="sub-btn" id="zukanCloseBtn">閉じる</button>
         </div>
       </div>
 
@@ -1764,6 +1853,25 @@
         lastPush: null, pendingDef: null, plan: null, lastSpellT: -99, games: 0
       };
 
+      /* ================= CPU難易度（CPU戦のみ・選択は端末に保存） =================
+         ふつう＝従来のCPUそのまま。差は「反応間隔（react）」「防衛に動くしきい値
+         （defNeed／defUrgent）」「呪文のポジティブトレード要求（spellNeed）」
+         「戦術（最善手・カイト等の配置）の使用率（tactic）」「攻めの組み立てに
+         必要なエリクサー（pushStart／pushFull／pressure）」「敵エリクサーの
+         回復倍率（elixirMul）」で付ける。プレイヤー側の数値は一切変えない。
+         オンライン対戦では aiCfg() が常時「ふつう」を返すので適用されない。 */
+      var CPU_DIFFS = {
+        easy:   { label: 'よわい', react: 0.9,  defNeed: 300, defUrgent: -140, spellNeed: 2, tactic: 0.35, elixirMul: 0.92, pushStart: 9.4, pushFull: 10,  pressure: 9.8 },
+        normal: { label: 'ふつう', react: 0.35, defNeed: 130, defUrgent: -60,  spellNeed: 1, tactic: 1,    elixirMul: 1,    pushStart: 8.6, pushFull: 9.4, pressure: 9.3 },
+        hard:   { label: 'つよい', react: 0.16, defNeed: 30,  defUrgent: -10,  spellNeed: 0, tactic: 1,    elixirMul: 1.06, pushStart: 7.6, pushFull: 8.6, pressure: 8.6 }
+      };
+      var cpuDiff = 'normal';
+      try {
+        var savedDiff = localStorage.getItem('minirowaiyaru_diff');
+        if (savedDiff === 'easy' || savedDiff === 'normal' || savedDiff === 'hard') cpuDiff = savedDiff;
+      } catch (e) { /* 保存できない環境では「ふつう」 */ }
+      function aiCfg() { return CPU_DIFFS[netMode === 'cpu' ? cpuDiff : 'normal']; }
+
       function makeSide(team, deckArr) {
         var deck = deckArr.slice();
         for (var i = deck.length - 1; i > 0; i--) {
@@ -2398,7 +2506,8 @@
         elapsed += dt;
         var rate = elixirRate();
         player.elixir = Math.min(10, player.elixir + rate * dt);
-        enemy.elixir = Math.min(10, enemy.elixir + rate * dt);
+        // CPU戦のみ：難易度による敵エリクサーの回復倍率（オンライン対戦では常に1倍）
+        enemy.elixir = Math.min(10, enemy.elixir + rate * dt * (netMode === 'cpu' ? CPU_DIFFS[cpuDiff].elixirMul : 1));
 
         if (!overtime) {
           timeLeft -= dt;
@@ -3078,7 +3187,8 @@
          学習（バトル内＋対戦またぎ。このページを開いている間のみ保持し、保存はしない）：
            相手の使用カード傾向（空中／群れ／大型／建物）を数えて受け方と次戦の敵テンプレ選びを寄せ、
            自分の攻めレーンと防衛カードの成否を記録して次の判断に小さく反映する。
-           エリクサー回復速度は両軍共通の elixirRate のままで、不正な増加は一切しない。 */
+           エリクサー回復速度は両軍共通の elixirRate を基準とし、CPU戦の難易度による
+           敵側の倍率（CPU_DIFFS.elixirMul）だけが掛かる（オンライン対戦では常に1倍）。 */
 
       function aiEffCard(idx) {
         var key = enemy.hand[idx], c = CARDS[key];
@@ -3249,7 +3359,10 @@
       function aiDefPlace(ec, g) {
         var c = ec.c, lane = g.lane, tw = g.tower;
         var centerPull = (W / 2 - g.cx) * 0.35;
+        // よわい：戦術配置（4-3配置・下げ配置・カイト）を外すことがある
+        var smart = aiCfg().tactic >= 1 || Math.random() < aiCfg().tactic;
         if (c.building) {
+          if (!smart) return { x: Math.max(40, Math.min(W - 40, g.cx)), y: 318 };
           // 4-3 配置：中央寄り・川から約4タイル。両タワーの射程へ建物狙いを引き込む
           return { x: W / 2 + (lane === 'L' ? -57 : 57), y: 292 };
         }
@@ -3258,7 +3371,7 @@
           var m = g.main || g.list[0];
           return { x: m.x + centerPull * 0.4, y: m.y + 4 };
         }
-        if ((c.proj > 0 || c.range > 60 || c.zapAttack) && !c.flying) {
+        if (smart && (c.proj > 0 || c.range > 60 || c.zapAttack) && !c.flying) {
           // 遠距離の受けはタワー寄りに下げ、相手が歩いてくる間撃たせる
           var rx = g.cx + centerPull;
           var ry = g.cy - 54;
@@ -3266,7 +3379,7 @@
           return { x: Math.max(36, Math.min(W - 36, rx)), y: Math.max(104, Math.min(RIVER_Y - 60, ry)) };
         }
         if (c.flying) return { x: g.cx + centerPull * 0.5, y: Math.max(96, g.cy - 30) };
-        if (ec.cost <= 2 && !g.hasWincon && g.main && !g.main.flying) {
+        if (smart && ec.cost <= 2 && !g.hasWincon && g.main && !g.main.flying) {
           // 安いユニットでのカイト：中央寄りに置いて相手を釣り、両タワーの射程を歩かせる
           return { x: W / 2 + (lane === 'L' ? 30 : -30), y: Math.max(110, g.cy + 22) };
         }
@@ -3375,10 +3488,10 @@
       /* 相手テンプレの表示（HUDとスタート画面）を更新する */
       function updateEnemyLabel() {
         var nameEl = document.getElementById('enemyDeckName');
-        if (nameEl) nameEl.textContent = enemyTemplate ? enemyTemplate.name : 'CPU';
+        if (nameEl) nameEl.textContent = enemyTemplate ? enemyTemplate.name + '（CPU・' + CPU_DIFFS[cpuDiff].label + '）' : 'CPU';
         var foeEl = document.getElementById('foeLine');
         if (foeEl) foeEl.textContent = enemyTemplate
-          ? '次の相手：「' + enemyTemplate.name + '」デッキ ― ' + enemyTemplate.style
+          ? '次の相手：「' + enemyTemplate.name + '」デッキ ― ' + enemyTemplate.style + '（CPUの強さ：' + CPU_DIFFS[cpuDiff].label + '）'
           : '次の相手：-';
       }
 
@@ -3388,7 +3501,7 @@
         aiEvalLearning();
         aiTimer -= dt;
         if (aiTimer > 0) return;
-        aiTimer = 0.35;
+        aiTimer = aiCfg().react; // 反応間隔は難易度で変動（ふつう＝従来の0.35秒）
         var foe = 'ally', i, j;
         var hand = [];
         for (i = 0; i < enemy.hand.length; i++) { var ec0 = aiEffCard(i); if (ec0) hand.push(ec0); }
@@ -3456,7 +3569,21 @@
             }
             if (s > bestScore) { bestScore = s; best = dec; bestPlace = place; }
           }
-          if (best && bestPlace && (bestScore >= 130 || (urgent && bestScore >= -60))) {
+          var difCfg = aiCfg();
+          if (best && bestPlace && (bestScore >= difCfg.defNeed || (urgent && bestScore >= difCfg.defUrgent))) {
+            // よわい：戦術的な最善手を外して、別の受けを打つことがある（判断の質を落とす）
+            if (difCfg.tactic < 1 && Math.random() > difCfg.tactic && !best.c.spell && !best.c.building) {
+              var altPool = [];
+              for (i = 0; i < hand.length; i++) {
+                var altEc = hand[i];
+                if (altEc.idx !== best.idx && !altEc.c.spell && !altEc.c.building && afford(altEc)) altPool.push(altEc);
+              }
+              if (altPool.length) {
+                var altPick = altPool[Math.floor(Math.random() * altPool.length)];
+                var altPlace = aiDefPlace(altPick, g);
+                if (altPlace && playCard(enemy, altPick.idx, altPlace.x, altPlace.y)) { aiNoteDefense(altPick.key, g); return; }
+              }
+            }
             if (playCard(enemy, best.idx, bestPlace.x, bestPlace.y)) { if (!best.c.spell) aiNoteDefense(best.key, g); return; }
           }
           if (urgent) {
@@ -3482,9 +3609,9 @@
           if (!targets.length) continue;
           var sbp = aiBestSpellPoint(sec, targets);
           if (!sbp) continue;
-          var need = sec.cost + 1; // 基本は +1 以上のポジティブトレード
-          if (sbp.v.towerDmg > 0) need = sec.cost; // タワー chip が付くならイーブンでも可
-          if (overtime) need = sec.cost - 1;
+          var need = sec.cost + aiCfg().spellNeed; // ポジティブトレードの要求水準（難易度で変動。ふつう＝従来の+1）
+          if (sbp.v.towerDmg > 0) need = sec.cost + aiCfg().spellNeed - 1; // タワー chip が付くなら1緩める
+          if (overtime) need = sec.cost + aiCfg().spellNeed - 2;
           if (sbp.v.kill >= need || (sbp.v.kill >= sec.cost && sbp.v.hits >= 3)) {
             // ただし相手キングの起動リスクがある着弾点は aiBestSpellPoint が除外済み
             playCard(enemy, sec.idx, sbp.x, sbp.y); return;
@@ -3579,7 +3706,8 @@
           if (aiIsSupport(oe.c) && (!supEc || aiDps(oe.c) > aiDps(supEc.c))) supEc = oe;
         }
         var foeLow = aiLearn.foeElixir <= 5.5;
-        if (tankEc && supEc && enemy.elixir >= 8.6 && (foeLow || enemy.elixir >= 9.4 || overtime)) {
+        var pushCfg = aiCfg();
+        if (tankEc && supEc && enemy.elixir >= pushCfg.pushStart && (foeLow || enemy.elixir >= pushCfg.pushFull || overtime)) {
           var tx = lane === 'L' ? 168 : 294;
           if (playCard(enemy, tankEc.idx, tx, 124)) {
             aiLearn.plan = { lane: lane, tankType: tankEc.key, supportAdded: false };
@@ -3625,7 +3753,7 @@
           if (rp) { var rc0 = rp[0]; playCard(enemy, rec.idx, rc0.x, rc0.y); return; }
         }
         // 単独圧力：エリクサーが溜まったらウィンコンを橋前に（防衛分は残す）
-        if (enemy.elixir >= 9.3) {
+        if (enemy.elixir >= pushCfg.pressure) {
           for (i = 0; i < hand.length; i++) {
             var pe = hand[i];
             if (!aiIsWincon(pe.c) || !afford(pe)) continue;
@@ -4599,7 +4727,7 @@
         if (isOnline && netBattleKind === 'random') fbSaveSelf(true);
         document.getElementById('resultSub').textContent =
           'クラウン ' + crowns + ' - ' + crownsOf('enemy') + '　／　' + reason +
-          (enemyTemplate ? '　／　相手：' + enemyTemplate.name + 'デッキ' : (foeName ? '　／　相手：' + foeName : '')) +
+          (enemyTemplate ? '　／　相手：' + enemyTemplate.name + 'デッキ（CPU：' + CPU_DIFFS[cpuDiff].label + '）' : (foeName ? '　／　相手：' + foeName : '')) +
           '　／　トロフィー ' + records.trophies + '（' + (delta >= 0 ? '+' : '') + delta + '）' +
           (rateDelta !== null ? '　／　レート ' + records.rating + '（' + (rateDelta >= 0 ? '+' : '') + rateDelta + '）' : '');
         document.getElementById('resultOverlay').hidden = false;
@@ -4661,6 +4789,215 @@
       var soundBtnTitleEl = document.getElementById('soundBtnTitle');
       if (soundBtnTitleEl) soundBtnTitleEl.addEventListener('click', function () { setSound(!soundOn); });
       renderSoundBtns();
+
+      /* ================= CPU難易度セレクタ（タイトル画面） ================= */
+      var diffSeg = document.getElementById('diffSeg');
+      function renderDiffSeg() {
+        if (!diffSeg) return;
+        var btns = diffSeg.querySelectorAll('button');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].className = btns[i].getAttribute('data-diff') === cpuDiff ? 'on' : '';
+        }
+      }
+      if (diffSeg) {
+        diffSeg.addEventListener('click', function (ev) {
+          var b = ev.target;
+          if (!b || b.tagName !== 'BUTTON') return;
+          var d = b.getAttribute('data-diff');
+          if (d !== 'easy' && d !== 'normal' && d !== 'hard') return;
+          cpuDiff = d;
+          try { localStorage.setItem('minirowaiyaru_diff', d); } catch (e) { /* 無視 */ }
+          renderDiffSeg();
+          updateEnemyLabel(); // 「次の相手」表示とHUDの難易度表記を追随させる
+        });
+        renderDiffSeg();
+      }
+
+      /* ================= カード図鑑 =================
+         一覧・詳細とも CARDS の実装値をそのまま表示する（外部の数値は使わない）。
+         射程・範囲はアリーナ幅18タイル換算（1タイル＝W/18 px）でタイル数に直して見せる。 */
+      var zukanOverlay = document.getElementById('zukanOverlay');
+      var zukanGrid = document.getElementById('zukanGrid');
+      var zukanDetail = document.getElementById('zukanDetail');
+      var zukanTypeFilter = 'all';
+      var zukanSel = null;
+      var TILE_PX = W / 18;
+      function zkTypeOf(c) { if (c.spell || c.mirror) return 'spell'; if (c.building) return 'building'; return 'unit'; }
+      function zkTiles(px) { return (px / TILE_PX).toFixed(1); }
+      function zkSpeedName(c) {
+        if (!c.speed) return '動かない（固定）';
+        if (c.speed === SPD.slow) return 'おそい';
+        if (c.speed === SPD.med) return 'ふつう';
+        if (c.speed === SPD.fast) return 'はやい';
+        if (c.speed === SPD.vfast) return 'とてもはやい';
+        return 'ふつう';
+      }
+      function zkTargetName(c) {
+        if (c.buildings) return '建物のみ';
+        if (c.groundOnly) return '地上のみ';
+        if (c.flying || (c.proj || 0) > 0 || c.zapAttack || c.suicide) return '地上・空中';
+        return '地上のみ';
+      }
+      function zkNotes(key, c) {
+        var n = [];
+        if (c.splash) n.push('範囲ダメージ（半径' + zkTiles(c.splash) + 'タイル）');
+        if (c.spin) n.push('周囲全体に回転攻撃');
+        if (c.charge) n.push('突撃すると初撃ダメージ2倍');
+        if (c.jump) n.push('川をジャンプで越える');
+        if (c.megaJump) n.push('ジャンプ攻撃で着地ダメージ');
+        if (c.dash) n.push('ダッシュ攻撃');
+        if (c.stealth) n.push('攻撃するまで姿が見えない（ステルス）');
+        if (c.deathSplit && CARDS[c.deathSplit]) n.push('倒されると' + CARDS[c.deathSplit].name + '×' + (c.deathCount || 2) + 'に分裂');
+        if (c.deathSpawn && CARDS[c.deathSpawn]) n.push('倒されると' + CARDS[c.deathSpawn].name + '×' + (c.deathCount || 1) + 'が出現');
+        if (c.deathBomb) n.push('死亡時に爆発（ダメージ' + c.deathBomb + (c.bombDelay ? '・' + c.bombDelay + '秒後に爆発' : '') + '）');
+        if (c.spawns && CARDS[c.spawns]) n.push(CARDS[c.spawns].name + 'を' + c.spawnInterval + '秒ごとに生成');
+        if (c.zapStun) n.push('攻撃で一瞬スタンさせる');
+        if (c.attackStun) n.push('攻撃で' + c.attackStun + '秒スタン');
+        if (c.slows) n.push('攻撃でスロウ（' + c.slows + '秒）');
+        if (c.deathSlow) n.push('倒されると周囲をスロウ');
+        if (c.multi && c.multi > 1) n.push(c.multi + '体まで同時攻撃');
+        if (c.elixirGen) n.push(c.elixirGen + '秒ごとにエリクサー+1');
+        if (c.elixirGift) n.push('倒した相手にエリクサー+' + c.elixirGift);
+        if (c.deployAnywhere) n.push('フィールドのどこにでも出せる');
+        if (c.suicide && !c.spell) n.push('攻撃すると消滅する');
+        if (c.healAura) n.push('周囲の味方を少しずつ回復');
+        if (c.burstHeal) n.push('出現時に周囲の味方を' + c.burstHeal + '回復');
+        if (c.reflectDmg) n.push('近接攻撃を受けると' + c.reflectDmg + 'を反射');
+        if (c.hook) n.push('遠くの敵を引き寄せる');
+        if (c.curse) n.push('倒した敵を呪いのホグに変える');
+        if (c.kbOnHit) n.push('攻撃でノックバック');
+        if (c.minRange) n.push('近すぎる敵は狙えない');
+        if (c.dualForm) n.push('出す時のエリクサーが6以上だと飛行フォーム（コスト6）になる');
+        if (c.deathRage) n.push('倒されるとレイジを残す');
+        if (c.spawnStun) n.push('出現時に周囲をスタン');
+        if (c.rocketDmg) n.push('別途ロケット攻撃（ダメージ' + c.rocketDmg + '）');
+        if (c.wideDeploy) n.push('横一列に広く出現');
+        if (c.deployBuff) n.push('出現時に周囲の味方を強化');
+        if (key === 'gobbarrel') n.push('ゴブリン3体を投げ入れる');
+        if (key === 'graveyard') n.push('スケルトン15体を約9秒かけて召喚');
+        if (key === 'barbbarrel') n.push('転がって攻撃し、バーバリアン1体が出現');
+        if (key === 'royaldelivery') n.push('範囲ダメージ＋見習い親衛隊1体が出現');
+        if (key === 'clone') n.push('範囲内の味方をHP1のコピーとして複製（最大6体）');
+        if (key === 'gobcurse') n.push('倒した敵をゴブリンに変える');
+        return n;
+      }
+      function zkShowDetail(key) {
+        zukanSel = key;
+        var c = CARDS[key];
+        zukanDetail.innerHTML = '';
+        var head = document.createElement('div'); head.className = 'zk-head';
+        var cv = document.createElement('canvas'); cv.width = 52; cv.height = 52;
+        head.appendChild(cv);
+        var nmBox = document.createElement('div');
+        var nm = document.createElement('div'); nm.className = 'zk-name'; nm.textContent = c.name;
+        var tp = document.createElement('div'); tp.className = 'zk-type';
+        var t = zkTypeOf(c);
+        tp.textContent = t === 'spell' ? '呪文' : (t === 'building' ? '建物' : (c.flying ? 'ユニット（飛行）' : 'ユニット'));
+        nmBox.appendChild(nm); nmBox.appendChild(tp);
+        head.appendChild(nmBox);
+        var costBox = document.createElement('div'); costBox.className = 'zk-cost';
+        costBox.innerHTML = 'コスト<b>' + (c.mirror ? '変動' : c.cost) + '</b>';
+        head.appendChild(costBox);
+        zukanDetail.appendChild(head);
+        drawCardArt(cv, key);
+        var rows = [];
+        function row(k, v) { rows.push([k, String(v)]); }
+        if (t === 'spell') {
+          if (c.mirror) row('効果', '直前に出したカードをもう一度出す');
+          if (c.dmg > 0) row('ダメージ', c.dmg);
+          if (c.troopDmg) row('ユニットへのダメージ', c.troopDmg);
+          if (c.dmg > 0 && c.towerPct) row('タワーへのダメージ', Math.round(c.dmg * c.towerPct));
+          row('効果範囲', '半径 ' + zkTiles(c.radius || 0) + ' タイル');
+          if (c.stunDur) row('効果時間', c.stunDur + ' 秒');
+          if (c.rageDur) row('効果時間', c.rageDur + ' 秒');
+        } else {
+          row('HP', c.hp + ((c.count || 1) > 1 ? '（1体あたり）' : ''));
+          if (c.shield) row('シールドHP', c.shield);
+          if (c.ramp) row('攻撃力', c.ramp.join(' → ') + '（攻撃を続けるほど上昇）');
+          else if (c.dmg > 0) row('攻撃力', c.dmg);
+          if (c.dmg > 0 && !c.ramp) row('DPS（1体あたり）', Math.round(c.dmg / (c.hs || 1)));
+          if (c.dmg > 0) row('攻撃速度', (c.hs || 1) + ' 秒');
+          if (t === 'building') row('射程', (c.range || 0) <= 45 ? '―' : zkTiles(c.range) + ' タイル');
+          else row('射程', (c.range || 0) <= 45 ? '近接' : zkTiles(c.range) + ' タイル');
+          row('移動速度', zkSpeedName(c));
+          if ((c.count || 1) > 1) row('出現数', c.count + ' 体');
+          row('狙う対象', zkTargetName(c));
+          if (c.lifetime) row('寿命', c.lifetime + ' 秒');
+        }
+        rows.forEach(function (r) {
+          var div = document.createElement('div'); div.className = 'zk-row';
+          var k = document.createElement('span'); k.className = 'k'; k.textContent = r[0];
+          var v = document.createElement('span'); v.className = 'v'; v.textContent = r[1];
+          div.appendChild(k); div.appendChild(v);
+          zukanDetail.appendChild(div);
+        });
+        var notes = zkNotes(key, c);
+        if (notes.length) {
+          var p = document.createElement('p'); p.className = 'zk-note';
+          p.textContent = '特記：' + notes.join('／');
+          zukanDetail.appendChild(p);
+        }
+        zukanDetail.hidden = false;
+        var kids = zukanGrid.children;
+        for (var zi = 0; zi < kids.length; zi++) {
+          if (kids[zi].getAttribute && kids[zi].getAttribute('data-key')) {
+            kids[zi].className = 'pool-card' + (kids[zi].getAttribute('data-key') === key ? ' in' : '');
+          }
+        }
+        if (zukanDetail.scrollIntoView) zukanDetail.scrollIntoView({ block: 'nearest' });
+      }
+      function renderZukan() {
+        var query = (document.getElementById('zukanSearch').value || '').trim();
+        var sort = document.getElementById('zukanSort').value;
+        var keys = POOL.filter(function (key) {
+          var c = CARDS[key];
+          if (zukanTypeFilter !== 'all' && zkTypeOf(c) !== zukanTypeFilter) return false;
+          if (query && c.name.indexOf(query) < 0) return false;
+          return true;
+        });
+        if (sort === 'costAsc') keys.sort(function (a, b) { return CARDS[a].cost - CARDS[b].cost || CARDS[a].name.localeCompare(CARDS[b].name, 'ja'); });
+        else if (sort === 'costDesc') keys.sort(function (a, b) { return CARDS[b].cost - CARDS[a].cost || CARDS[a].name.localeCompare(CARDS[b].name, 'ja'); });
+        else if (sort === 'hpDesc') keys.sort(function (a, b) { return (CARDS[b].hp || 0) - (CARDS[a].hp || 0); });
+        else if (sort === 'name') keys.sort(function (a, b) { return CARDS[a].name.localeCompare(CARDS[b].name, 'ja'); });
+        zukanGrid.innerHTML = '';
+        keys.forEach(function (key) {
+          var c = CARDS[key];
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pool-card' + (key === zukanSel ? ' in' : '');
+          b.setAttribute('data-key', key);
+          var cv = document.createElement('canvas'); cv.width = 44; cv.height = 44;
+          var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = c.name;
+          var cost = document.createElement('div'); cost.className = 'cost';
+          cost.innerHTML = '<span>' + (c.mirror ? '?' : c.cost) + '</span>';
+          b.appendChild(cv); b.appendChild(nm); b.appendChild(cost);
+          drawCardArt(cv, key);
+          b.addEventListener('click', function () { zkShowDetail(key); });
+          zukanGrid.appendChild(b);
+        });
+        document.getElementById('zukanCount').textContent = keys.length + ' / ' + POOL.length + ' 種';
+        if (!keys.length) {
+          var e = document.createElement('p');
+          e.className = 'panel-empty'; e.style.gridColumn = '1 / -1';
+          e.textContent = '見つからなかったよ。検索や絞り込みを変えてみて。';
+          zukanGrid.appendChild(e);
+        }
+      }
+      document.getElementById('zukanBtn').addEventListener('click', function () {
+        renderZukan();
+        zukanOverlay.hidden = false;
+      });
+      document.getElementById('zukanCloseBtn').addEventListener('click', function () { zukanOverlay.hidden = true; });
+      document.getElementById('zukanSearch').addEventListener('input', renderZukan);
+      document.getElementById('zukanSort').addEventListener('change', renderZukan);
+      document.getElementById('zukanChips').addEventListener('click', function (ev) {
+        var b = ev.target;
+        if (!b || b.tagName !== 'BUTTON') return;
+        zukanTypeFilter = b.getAttribute('data-zt') || 'all';
+        var chips = this.querySelectorAll('.zk-chip');
+        for (var i = 0; i < chips.length; i++) chips[i].className = 'zk-chip' + (chips[i] === b ? ' on' : '');
+        renderZukan();
+      });
 
       /* ================= オンライン対戦（PeerJS） =================
          方式：ホスト権威型。ホストのブラウザが試合を計算し、ゲストは
