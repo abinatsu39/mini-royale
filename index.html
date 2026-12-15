@@ -102,6 +102,14 @@
         color: #fff; font-family: inherit; font-size: 14px; font-weight: 700;
       }
       .name-row input::placeholder { color: rgba(255,255,255,.4); }
+      .name-note { margin: -8px 0 14px; width: 100%; max-width: 330px; font-size: 11.5px; line-height: 1.6; color: #9db1d8; font-weight: 600; text-align: left; }
+      .pub-link {
+        display: block; width: 100%; max-width: 330px; margin: 4px 0 14px;
+        background: rgba(255,201,60,.12); border: 1.5px solid var(--gold);
+        border-radius: 10px; padding: 9px 12px; text-decoration: none; text-align: left;
+      }
+      .pub-link .pub-label { display: block; font-size: 12.5px; font-weight: 800; color: var(--gold); margin-bottom: 2px; }
+      .pub-link .pub-url { display: block; font-size: 12px; font-weight: 700; color: #fff; word-break: break-all; text-decoration: underline; }
       @media (max-height: 620px) {
         .overlay h1 { font-size: 32px; }
         .overlay .tagline { margin-bottom: 10px; }
@@ -230,6 +238,19 @@
         padding: 9px 22px; min-height: 40px;
       }
       .record-line { margin: 12px 0 0; font-size: 12.5px; color: var(--gold); font-weight: 700; }
+      /* ---------- 世界ランキング（Firebase） ---------- */
+      .rank-box {
+        background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
+        border-radius: 12px; padding: 10px 14px; margin-top: 12px; width: 100%; max-width: 330px;
+      }
+      .rank-head { font-size: 13px; font-weight: 900; color: var(--gold); margin-bottom: 6px; }
+      .rank-row { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; font-weight: 700; color: #eef2fb; padding: 2.5px 0; }
+      .rank-row .rank-no { color: var(--gold); font-weight: 900; min-width: 32px; }
+      .rank-row .rank-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .rank-row .rank-rate { font-variant-numeric: tabular-nums; font-weight: 900; }
+      .rank-row.me { color: var(--gold); }
+      .rank-self { margin: 6px 0 0; font-size: 12px; color: #c6d4f2; font-weight: 700; }
+      .rank-note { margin: 4px 0 0; font-size: 10.5px; color: #9db1d8; line-height: 1.6; font-weight: 600; }
       .overlay.deck {
         justify-content: flex-start; overflow-y: auto; text-align: center;
         padding: 16px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
@@ -363,6 +384,7 @@
             <label for="nameInput">ユーザーネーム</label>
             <input id="nameInput" type="text" maxlength="12" placeholder="名前を入力" autocomplete="off" />
           </div>
+          <p class="name-note">※ この名前はオンライン対戦で相手など、他のプレイヤーにも表示されます</p>
           <div class="howto">
             <b>1.</b> カードをドラッグして、自陣で離して出撃<br />
             <b>2.</b> エリクサーは時間で回復。コストに注意<br />
@@ -374,6 +396,16 @@
           <button class="sub-btn" id="deckBtn">デッキ編成</button>
           <p class="record-line" id="recordLine">トロフィー 0</p>
           <p class="record-line" id="foeLine" style="color:#c6d4f2;">次の相手：-</p>
+          <div class="rank-box" id="rankBox">
+            <div class="rank-head">♛ 世界ランキング TOP 3</div>
+            <div id="rankList"></div>
+            <p class="rank-self" id="rankSelf">あなたのレート 1600</p>
+            <p class="rank-note">ランダムマッチで勝つとレート+30、負けると-30（1600スタート）。全プレイヤーの記録をもとにした世界ランキングです。</p>
+          </div>
+          <a class="pub-link" href="https://abinatsu39.github.io/mini-royale/" target="_blank" rel="noopener">
+            <span class="pub-label">公開リンク（誰でも開けます）</span>
+            <span class="pub-url">https://abinatsu39.github.io/mini-royale/</span>
+          </a>
           </div>
         </div>
 
@@ -394,9 +426,10 @@
           </p>
           <div class="online-sec">
             <h3>ランダムマッチ</h3>
-            <p>今このページを開いている人の中から、自動で対戦相手を探すよ。待っている人がいなければ、自分の番として少し待つよ。</p>
+            <p>今このページを開いている人の中から、自動で対戦相手を探すよ。待っている人がいなければ、自分の番として少し待つよ。レート制：勝つと+30、負けると-30（1600スタート）。結果はタイトル画面のランキングに反映されるよ。</p>
             <button class="sub-btn" id="randomBtn" style="border-color:var(--gold); color:var(--gold);">ランダムマッチを探す</button>
             <p id="myNameLine"></p>
+            <p id="myRateLine"></p>
           </div>
           <div class="online-sec">
             <h3>部屋を作る（ホスト）</h3>
@@ -482,6 +515,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script>
       'use strict';
       /* ================= 基本データ ================= */
@@ -904,11 +939,12 @@
       var POOL = Object.keys(CARDS).filter(function (k) { return !CARDS[k].internal; });
 
       /* ================= 対戦記録（端末に保存） ================= */
-      var records = { w: 0, l: 0, d: 0, trophies: 0, crowns: 0, deck: null, name: '' };
+      var records = { w: 0, l: 0, d: 0, trophies: 0, crowns: 0, deck: null, name: '', rating: 1600 };
       try {
         var savedRec = JSON.parse(localStorage.getItem('minirowaiyaru_v1'));
         if (savedRec && typeof savedRec === 'object') {
-          ['w', 'l', 'd', 'trophies', 'crowns'].forEach(function (k) { if (typeof savedRec[k] === 'number') records[k] = savedRec[k]; });
+          ['w', 'l', 'd', 'trophies', 'crowns', 'rating'].forEach(function (k) { if (typeof savedRec[k] === 'number' && isFinite(savedRec[k])) records[k] = savedRec[k]; });
+          records.rating = Math.max(0, Math.min(99999, Math.round(records.rating)));
           if (Array.isArray(savedRec.deck)) records.deck = savedRec.deck;
           if (typeof savedRec.name === 'string') records.name = savedRec.name.slice(0, 12);
         }
@@ -922,6 +958,135 @@
       function updateAllyLabel() {
         var el = document.getElementById('allyName');
         if (el) el.textContent = myName() || 'あなた';
+      }
+      /* ================= レート＆世界ランキング（ランダムマッチ／Firebase） =================
+         レートは1600スタート、ランダムマッチの勝ち+30／負け-30（引き分け±0）。
+         世界ランキングの正本は Firebase Firestore の players コレクション。
+         各プレイヤーは自分のドキュメント（端末ごとのプレイヤーID）だけを書き、
+         タイトル画面では rating 降順の上位3件を読み、自分の順位は
+         「自分の rating より大きいドキュメント数 + 1」で求める。
+         SDKの読み込み失敗やオフライン時は、ランキング表示だけエラー表示にして
+         ゲーム本体はそのまま遊べるようにガードする。 */
+      var RATE_WIN = 30, RATE_LOSE = -30;
+      function sendName() { return myName() || 'プレイヤー'; }
+      function dispName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 20); }
+      function clampRating(r) { return Math.max(0, Math.min(10000, Math.round(r))); }
+
+      var FB_CONFIG = {
+        apiKey: 'AIzaSyBGsifl3_nKDCxqjgA4Gu7z0Rpsq1wGQe4',
+        authDomain: 'mini-royale-e9c57.firebaseapp.com',
+        projectId: 'mini-royale-e9c57',
+        storageBucket: 'mini-royale-e9c57.firebasestorage.app',
+        messagingSenderId: '329990007186',
+        appId: '1:329990007186:web:6c209f77bf58800947394b'
+      };
+      /* プレイヤーID：端末ごとに生成して localStorage に保存する（自分のドキュメントのID） */
+      var playerId = '';
+      try { playerId = localStorage.getItem('minirowaiyaru_pid') || ''; } catch (e) { playerId = ''; }
+      if (!playerId) {
+        playerId = (window.crypto && typeof crypto.randomUUID === 'function') ? crypto.randomUUID()
+          : 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+        try { localStorage.setItem('minirowaiyaru_pid', playerId); } catch (e) { /* 保存できない環境では起動ごとに新しいIDになる */ }
+      }
+      var fbDb = null, fbInitTried = false;
+      function fbGetDb() {
+        if (fbDb) return fbDb;
+        if (fbInitTried) return null;
+        fbInitTried = true;
+        try {
+          if (typeof firebase === 'undefined' || !firebase.firestore) return null;
+          if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+          fbDb = firebase.firestore();
+        } catch (e) { fbDb = null; }
+        return fbDb;
+      }
+      /* 自分の最新状態を Firestore へ保存する。セキュリティルールで許可された
+         フィールド（name / rating / wins / losses / draws / updatedAt）だけを送る。
+         immediate=false の時は短時間の連続呼び出しをまとめて1回だけ送る。 */
+      var fbSaveTimer = null;
+      function fbSaveSelf(immediate) {
+        var run = function () {
+          var db = fbGetDb();
+          if (!db) return;
+          try {
+            db.collection('players').doc(playerId).set({
+              name: dispName(sendName()),
+              rating: clampRating(records.rating),
+              wins: records.w | 0,
+              losses: records.l | 0,
+              draws: records.d | 0,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).then(function () { fbFetchRanking(); }, function () { /* 保存失敗時は無視（次の機会に再送される） */ });
+          } catch (e) { /* 無視 */ }
+        };
+        if (immediate) {
+          if (fbSaveTimer) { clearTimeout(fbSaveTimer); fbSaveTimer = null; }
+          run();
+        } else {
+          if (fbSaveTimer) clearTimeout(fbSaveTimer);
+          fbSaveTimer = setTimeout(function () { fbSaveTimer = null; run(); }, 900);
+        }
+      }
+      /* 世界ランキングの取得状態とキャッシュ */
+      var fbRankState = 'loading'; // 'loading' | 'ok' | 'error'
+      var fbTop = [], fbMyRank = null;
+      function fbFetchRanking() {
+        var db = fbGetDb();
+        if (!db) { fbRankState = 'error'; renderRanking(); return; }
+        db.collection('players').orderBy('rating', 'desc').limit(3).get()
+          .then(function (snap) {
+            fbTop = [];
+            snap.forEach(function (doc) {
+              var d = doc.data() || {};
+              fbTop.push({
+                n: dispName(d.name) || 'プレイヤー',
+                r: (typeof d.rating === 'number' && isFinite(d.rating)) ? d.rating : 0,
+                me: doc.id === playerId
+              });
+            });
+            fbRankState = 'ok';
+            renderRanking();
+            // 自分の順位：自分の rating より大きいプレイヤーの数 + 1
+            return db.collection('players').where('rating', '>', clampRating(records.rating)).get();
+          })
+          .then(function (snap) {
+            if (snap) { fbMyRank = snap.size + 1; renderRanking(); }
+          })
+          .catch(function () { fbRankState = 'error'; renderRanking(); });
+      }
+      function renderRanking() {
+        var listEl = document.getElementById('rankList');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        if (fbRankState === 'ok') {
+          if (!fbTop.length) {
+            var emptyRow = document.createElement('div');
+            emptyRow.className = 'rank-row';
+            emptyRow.textContent = 'まだ記録がありません';
+            listEl.appendChild(emptyRow);
+          }
+          fbTop.forEach(function (e, i) {
+            var row = document.createElement('div');
+            row.className = 'rank-row' + (e.me ? ' me' : '');
+            var rk = document.createElement('span'); rk.className = 'rank-no'; rk.textContent = (i + 1) + '位';
+            var nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = e.me ? (myName() ? e.n + '（あなた）' : 'あなた') : e.n;
+            var rt = document.createElement('span'); rt.className = 'rank-rate'; rt.textContent = e.r;
+            row.appendChild(rk); row.appendChild(nm); row.appendChild(rt);
+            listEl.appendChild(row);
+          });
+        } else {
+          var msgRow = document.createElement('div');
+          msgRow.className = 'rank-row';
+          msgRow.textContent = fbRankState === 'error' ? 'ランキングに接続できませんでした' : '読み込み中…';
+          listEl.appendChild(msgRow);
+        }
+        var selfEl = document.getElementById('rankSelf');
+        if (selfEl) {
+          selfEl.textContent = 'あなたのレート ' + records.rating +
+            ((fbRankState === 'ok' && fbMyRank) ? '（世界 ' + fbMyRank + '位）' : '');
+        }
+        var rateEl = document.getElementById('myRateLine');
+        if (rateEl) rateEl.textContent = 'あなたのレート：' + records.rating + '（ランダムマッチで勝ち+30／負け-30）';
       }
       function validDeck(d) {
         if (!d || d.length !== 8) return false;
@@ -969,6 +1134,8 @@
       /* オンライン対戦（PeerJS / WebRTC P2P）：'cpu'＝通常のCPU戦、'host'＝自分が審判（計算役）、'guest'＝ホストの計算結果を表示 */
       var netMode = 'cpu';
       var peer = null, conn = null, guestDeck = null, netDead = false, snapTimer = 0, prevTowerAlive = {}, foeName = '';
+      var netBattleKind = 'cpu'; // 'cpu' | 'room'（部屋コード） | 'random'（ランダムマッチ：レート変動あり）
+      var foeRating = 1600; // 接続時に相手と交換した、相手の対戦前レート
       /* 敵CPUの学習メモリ（ページを開いている間のみ保持。対戦をまたいで受け方とデッキを適応させる） */
       var aiLearn = {
         plays: 0, seen: {}, lanePlays: { L: 0, R: 0 },
@@ -3667,6 +3834,7 @@
       function updateRecordLabels() {
         var el = document.getElementById('recordLine');
         if (el) el.textContent = 'トロフィー ' + records.trophies + '　・　' + records.w + '勝 ' + records.l + '敗 ' + records.d + '分　・　通算クラウン ' + records.crowns;
+        renderRanking();
       }
       function openDeck() {
         if (state === 'playing') { document.getElementById('tip').textContent = 'バトル中はデッキを変更できないよ'; return; }
@@ -3767,14 +3935,24 @@
         else if (winner === 'enemy') { records.l++; delta = -Math.min(15, records.trophies); }
         else { records.d++; delta = 10; }
         records.trophies += delta;
+        // レート：ランダムマッチのみ変動（勝ち+30／負け-30、引き分け±0）
+        var rateDelta = null;
+        var isOnline = netMode === 'host' || netMode === 'guest';
+        if (isOnline && netBattleKind === 'random') {
+          rateDelta = winner === 'ally' ? RATE_WIN : (winner === 'enemy' ? RATE_LOSE : 0);
+          records.rating = Math.max(0, records.rating + rateDelta);
+        }
         if (typeof aiLearn !== 'undefined') aiLearn.games++;
         records.crowns += crowns;
         saveRecords();
         updateRecordLabels();
+        // ランダムマッチでレートが変動したら、自分の最新状態を世界ランキングへ保存する
+        if (isOnline && netBattleKind === 'random') fbSaveSelf(true);
         document.getElementById('resultSub').textContent =
           'クラウン ' + crowns + ' - ' + crownsOf('enemy') + '　／　' + reason +
           (enemyTemplate ? '　／　相手：' + enemyTemplate.name + 'デッキ' : (foeName ? '　／　相手：' + foeName : '')) +
-          '　／　トロフィー ' + records.trophies + '（' + (delta >= 0 ? '+' : '') + delta + '）';
+          '　／　トロフィー ' + records.trophies + '（' + (delta >= 0 ? '+' : '') + delta + '）' +
+          (rateDelta !== null ? '　／　レート ' + records.rating + '（' + (rateDelta >= 0 ? '+' : '') + rateDelta + '）' : '');
         document.getElementById('resultOverlay').hidden = false;
         document.getElementById('toTitleBtn').hidden = netMode === 'cpu';
         if (netMode === 'host' && conn && conn.open) {
@@ -3858,6 +4036,7 @@
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
         conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
+        netBattleKind = 'cpu'; foeRating = 1600;
       }
       function backToTitle() {
         cleanupNet();
@@ -3882,7 +4061,7 @@
         resetGame(guestDeck);
         state = 'playing';
         snapTimer = 1; // すぐ最初のスナップショットを送る
-        if (conn && conn.open) { try { conn.send({ t: 'start', name: myName() }); } catch (e) { /* 無視 */ } }
+        if (conn && conn.open) { try { conn.send({ t: 'start', name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ } }
         beep(660, 0.1, 'square', 0.05, 880);
       }
       function startGuestBattle() {
@@ -3921,6 +4100,7 @@
             if (data.t === 'hello') {
               guestDeck = (Array.isArray(data.deck) && validDeck(data.deck)) ? data.deck.slice() : randomDeck();
               foeName = cleanName(data.name);
+              foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
               netStatus('友達が入室したよ！バトルを開始します…');
               startOnlineBattleAsHost();
             } else if (data.t === 'play') {
@@ -3932,7 +4112,11 @@
               if (state === 'over' && !netDead) startOnlineBattleAsHost();
             }
           } else {
-            if (data.t === 'start') { foeName = cleanName(data.name); startGuestBattle(); }
+            if (data.t === 'start') {
+              foeName = cleanName(data.name);
+              foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
+              startGuestBattle();
+            }
             else if (data.t === 'snap') applySnapshot(data);
             else if (data.t === 'over') {
               if (state === 'playing') {
@@ -3952,6 +4136,7 @@
       function startHosting() {
         if (peerUnavailable()) { netStatus('通信ライブラリを読み込めなかったよ。ネット接続を確認して、ページを再読み込みしてね'); return; }
         cleanupNet();
+        netBattleKind = 'room';
         var code = makeRoomCode();
         try { peer = new Peer(NET_PREFIX + code); } catch (e) { netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
         netStatus('部屋を作っています…');
@@ -3976,6 +4161,7 @@
         var code = (document.getElementById('roomCodeInput').value || '').trim().toUpperCase();
         if (code.length !== 5) { netStatus('5文字のコードを入力してね'); sfx.error(); return; }
         cleanupNet();
+        netBattleKind = 'room';
         netMode = 'guest';
         try { peer = new Peer(); } catch (e) { netMode = 'cpu'; netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
         netStatus('部屋「' + code + '」に接続しています…');
@@ -3983,7 +4169,7 @@
           conn = peer.connect(NET_PREFIX + code, { reliable: true });
           setupConn(false);
           conn.on('open', function () {
-            try { conn.send({ t: 'hello', deck: playerDeck, name: myName() }); } catch (e) { /* 無視 */ }
+            try { conn.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
             netStatus('接続しました！ホストがバトルを開始します…');
           });
         });
@@ -4011,7 +4197,7 @@
         mmStartedAt = Date.now();
         var you = document.getElementById('mmYou');
         if (you) you.innerHTML = 'あなた：<b></b>';
-        if (you && you.querySelector('b')) you.querySelector('b').textContent = myName() || '（名前未設定）';
+        if (you && you.querySelector('b')) you.querySelector('b').textContent = (myName() || '（名前未設定）') + '（レート ' + records.rating + '）';
         mmUiTick();
         if (mmUiTimer) clearInterval(mmUiTimer);
         mmUiTimer = setInterval(mmUiTick, 500);
@@ -4039,6 +4225,7 @@
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
         conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
+        foeRating = 1600; // netBattleKind はランダムマッチ継続中なのでここでは戻さない
       }
       function mmGiveUp() {
         mmStop(); mmNetReset();
@@ -4050,6 +4237,7 @@
       function startRandomMatch() {
         if (peerUnavailable()) { netStatus('通信ライブラリを読み込めなかったよ。ネット接続を確認して、ページを再読み込みしてね'); return; }
         cleanupNet();
+        netBattleKind = 'random';
         mmActive = true; mmCycles = 0;
         netStatus('ランダムマッチ：対戦相手を探しています…');
         mmUiShow();
@@ -4080,7 +4268,7 @@
                 // 開始前に切れたら（相手が対戦中だった等）探し直す
                 if (state === 'ready' && netMode === 'guest') { mmActive = true; mmCycles = 0; mmProbe(); }
               });
-              try { c.send({ t: 'hello', deck: playerDeck, name: myName() }); } catch (e) { /* 無視 */ }
+              try { c.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
               netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
               mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
             });
@@ -4219,8 +4407,10 @@
         nameInputEl.value = records.name || '';
         nameInputEl.addEventListener('input', function () {
           records.name = nameInputEl.value.slice(0, 12);
+          fbSaveSelf(false); // 名前の変更を世界ランキングへ反映する（連続入力はまとめて保存）
           saveRecords();
           updateAllyLabel();
+          renderRanking();
         });
       }
       updateAllyLabel();
@@ -4245,6 +4435,9 @@
       }
       buildHand();
       updateRecordLabels();
+      /* 世界ランキングを取得する。名前が設定済みなら自分の記録も登録しておく */
+      fbFetchRanking();
+      if (myName()) fbSaveSelf(true);
       updateEnemyLabel();
       fitArena();
       setTimeout(fitArena, 80);
