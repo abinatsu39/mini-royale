@@ -580,6 +580,28 @@
       @media (prefers-reduced-motion: reduce) { .wait-banner .wait-dot { animation: none; } }
       .wait-banner .wait-txt { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 800; line-height: 1.5; }
       .wait-banner .wait-go { color: var(--gold); font-size: 12px; font-weight: 900; white-space: nowrap; }
+      /* ---------- オンライン人数（タイトル画面） ---------- */
+      .online-box {
+        width: 100%; max-width: 330px; margin: 0 0 12px; padding: 9px 12px;
+        background: rgba(87,200,75,.10); border: 1.5px solid rgba(87,200,75,.5); border-radius: 10px;
+        text-align: left;
+      }
+      .online-box[hidden] { display: none; }
+      .online-head { display: flex; align-items: center; gap: 8px; }
+      .online-dot {
+        width: 9px; height: 9px; border-radius: 50%; background: #57c84b; flex: none;
+        box-shadow: 0 0 8px rgba(87,200,75,.8);
+        animation: waitPulse 1.3s ease-in-out infinite alternate;
+      }
+      @media (prefers-reduced-motion: reduce) { .online-dot { animation: none; } }
+      .online-count { font-size: 14px; font-weight: 900; color: #fff; letter-spacing: .02em; }
+      .online-count b { color: #7be382; font-variant-numeric: tabular-nums; }
+      .online-names {
+        margin-top: 4px; font-size: 12px; font-weight: 700; color: #c6d4f2; line-height: 1.6;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        word-break: break-all;
+      }
+      .online-names:empty { display: none; }
       @media (prefers-reduced-motion: reduce) {
         .mm-radar .ring { animation: none; opacity: .35; }
         .mm-radar .ring.r2 { transform: scale(.68); }
@@ -622,6 +644,10 @@
           <div class="overlay-inner">
           <h1>ミニ<span class="accent">ロワイヤル</span></h1>
           <p class="tagline">3分間のリアルタイムカードバトル</p>
+          <div class="online-box" id="onlineBox" hidden role="status" aria-live="polite">
+            <div class="online-head"><span class="online-dot" aria-hidden="true"></span><span class="online-count" id="onlineCount">オンライン <b>0</b>人</span></div>
+            <div class="online-names" id="onlineNames"></div>
+          </div>
           <button type="button" class="wait-banner" id="waitBanner" hidden>
             <span class="wait-dot" aria-hidden="true"></span>
             <span class="wait-txt" id="waitBannerText"></span>
@@ -1836,6 +1862,70 @@
          完了しない場合があるが、その場合は updatedAt の鮮度切れで無効になる） */
       window.addEventListener('pagehide', function () { fbWaitingLeave(); });
       window.addEventListener('beforeunload', function () { fbWaitingLeave(); });
+      /* ================= オンライン在席プレゼンス（Firestore online） =================
+         「誰かがゲームを開いた」ことを知らせるための在席合図は、Firestore の
+         online コレクションが正本。ランダムマッチ待機用の waiting とは
+         別コレクションで、互いに干渉しない。
+         ・ゲームを開いたら（タイトル画面の表示時）、自分のドキュメント
+           （ID＝プレイヤーID）を name / startedAt / updatedAt の3フィールド
+           だけで作成／更新する。送るフィールドはこの3つ以外に一切含めない。
+         ・開いている間は約30秒ごとに name / updatedAt をハートビート更新する
+           （startedAt は開いた時刻のまま維持する）。
+         ・ページを閉じる／離れる時は自分のドキュメントを削除する。削除が
+           間に合わず残った場合でも、読み手（Muse側の見張り）が updatedAt の
+           鮮度で古いものを無効として扱う前提とする。
+         ・タイトル画面では、このコレクションを読んで「オンライン ○人」と
+           プレイヤー名一覧を表示する（fbPollOnline。90秒以内をオンライン扱い）。
+         ・Firestore に繋がらない場合は何もせず、ゲーム本体には影響させない。 */
+      var fbOnlineActive = false;
+      var fbOnlineTimer = null;
+      function fbOnlineRef() {
+        var db = fbGetDb();
+        if (!db || !playerId) return null;
+        try { return db.collection('online').doc(playerId); } catch (e) { return null; }
+      }
+      function fbOnlineEnter() {
+        if (fbOnlineActive) return; // 二重登録しても startedAt は維持する
+        fbOnlineActive = true;
+        var ref = fbOnlineRef();
+        if (ref) {
+          try {
+            var ts = firebase.firestore.FieldValue.serverTimestamp();
+            ref.set({ name: dispName(sendName()), startedAt: ts, updatedAt: ts })
+              .then(function () { /* 登録成功 */ }, function () { /* 失敗してもゲームは止めない */ });
+          } catch (e) { /* 無視：在席は補助機能 */ }
+        }
+        if (fbOnlineTimer) clearInterval(fbOnlineTimer);
+        fbOnlineTimer = setInterval(function () {
+          if (!fbOnlineActive) return;
+          var r = fbOnlineRef();
+          if (!r) return;
+          try {
+            var ts2 = firebase.firestore.FieldValue.serverTimestamp();
+            r.update({ name: dispName(sendName()), updatedAt: ts2 }).then(function () { /* ハートビート成功 */ }, function () {
+              /* ドキュメントが消えていたら作り直す */
+              try {
+                var ts3 = firebase.firestore.FieldValue.serverTimestamp();
+                r.set({ name: dispName(sendName()), startedAt: ts3, updatedAt: ts3 })
+                  .then(function () { /* 再登録成功 */ }, function () { /* 無視 */ });
+              } catch (e2) { /* 無視 */ }
+            });
+          } catch (e) { /* 無視 */ }
+        }, 30000);
+      }
+      function fbOnlineLeave() {
+        if (fbOnlineTimer) { clearInterval(fbOnlineTimer); fbOnlineTimer = null; }
+        fbOnlineActive = false;
+        var ref = fbOnlineRef();
+        if (!ref) return;
+        try { ref.delete().then(function () { /* 削除成功 */ }, function () { /* 失敗時は鮮度切れで自然に無効になる扱い */ }); }
+        catch (e) { /* 無視 */ }
+      }
+      /* ページを閉じる／離れる時は在席ドキュメントを消しに行く（waiting とは別に登録する） */
+      window.addEventListener('pagehide', function () { fbOnlineLeave(); });
+      window.addEventListener('beforeunload', function () { fbOnlineLeave(); });
+      /* bfcache 等でページが復帰した場合は在席を登録し直す */
+      window.addEventListener('pageshow', function () { fbOnlineEnter(); });
       /* ---------- タイトル画面での待機者ウォッチ ---------- */
       var waitingNotified = {}; // 通知済みの待機者キー（ドキュメントID|startedAtミリ秒）
       var waitingPollBusy = false;
@@ -1922,6 +2012,79 @@
           hideWaitBanner();
         }
       }
+      /* ---------- タイトル画面でのオンライン人数表示（Firestore online） ----------
+         online コレクションを約15秒ごとに読み、updatedAt が90秒以内の
+         ドキュメントを「オンライン」として数える（自分を含む）。
+         人数の下にプレイヤー名を小さく並べ、自分には「（自分）」を付ける。
+         名前は最大6人分まで表示し、残りは「ほか○人」と省略する（各名前も
+         長い場合は切り詰める）。2行までに収まるよう CSS 側でも clamp する。
+         繋がらない／タイトル画面でない場合は表示自体を隠し、ゲームには影響させない。 */
+      var onlinePollBusy = false;
+      var onlinePollTimer = null;
+      function hideOnlineBox() {
+        var b = document.getElementById('onlineBox');
+        if (b) b.hidden = true;
+      }
+      function fbPollOnline() {
+        if (onlinePollBusy) return;
+        if (!isTitleScreenVisible()) { hideOnlineBox(); return; }
+        var db = fbGetDb();
+        if (!db) { hideOnlineBox(); return; }
+        onlinePollBusy = true;
+        try {
+          db.collection('online').get()
+            .then(function (snap) {
+              onlinePollBusy = false;
+              if (!isTitleScreenVisible()) { hideOnlineBox(); return; }
+              var now = Date.now();
+              var fresh = [];
+              snap.forEach(function (doc) {
+                var d = doc.data() || {};
+                var upd = fbTsToMs(d.updatedAt);
+                if (!upd) return;
+                var age = now - upd;
+                if (age > 90000 || age < -30000) return; // 90秒以内だけオンライン（未来側は時計のずれを少し許容）
+                var started = fbTsToMs(d.startedAt) || upd;
+                fresh.push({ id: doc.id, name: dispName(d.name) || 'プレイヤー', started: started, me: doc.id === playerId });
+              });
+              /* 自分を先頭に、次に長く開いている順 */
+              fresh.sort(function (a, b2) {
+                if (a.me !== b2.me) return a.me ? -1 : 1;
+                return a.started - b2.started;
+              });
+              var box = document.getElementById('onlineBox');
+              var countEl = document.getElementById('onlineCount');
+              var namesEl = document.getElementById('onlineNames');
+              if (!box || !countEl) { return; }
+              if (!fresh.length) { hideOnlineBox(); return; }
+              countEl.innerHTML = '';
+              countEl.appendChild(document.createTextNode('オンライン '));
+              var bEl = document.createElement('b');
+              bEl.textContent = String(fresh.length);
+              countEl.appendChild(bEl);
+              countEl.appendChild(document.createTextNode('人'));
+              if (namesEl) {
+                var MAX_SHOW = 6;
+                var parts = [];
+                for (var i = 0; i < fresh.length && i < MAX_SHOW; i++) {
+                  var nm = fresh[i].name;
+                  if (nm.length > 12) nm = nm.slice(0, 12) + '…';
+                  parts.push(fresh[i].me ? nm + '（自分）' : nm);
+                }
+                var label = parts.join('、');
+                if (fresh.length > MAX_SHOW) label += '、ほか' + (fresh.length - MAX_SHOW) + '人';
+                namesEl.textContent = label;
+              }
+              box.hidden = false;
+            }, function () {
+              onlinePollBusy = false;
+              hideOnlineBox(); // 繋がらない場合は表示自体を隠す
+            });
+        } catch (e) {
+          onlinePollBusy = false;
+          hideOnlineBox();
+        }
+      }
       (function () {
         var banner = document.getElementById('waitBanner');
         if (banner) banner.addEventListener('click', function () {
@@ -1931,6 +2094,8 @@
         /* 起動直後は他の初期化が終わってから、以降は約15秒ごとに確認する */
         setTimeout(fbPollWaiting, 2000);
         waitingPollTimer = setInterval(fbPollWaiting, 15000);
+        setTimeout(fbPollOnline, 2500);
+        onlinePollTimer = setInterval(fbPollOnline, 15000);
       })();
       function showKillConfirm(step) {
         killStep = step;
@@ -5411,7 +5576,9 @@
         document.getElementById('startOverlay').hidden = false;
         document.getElementById('againBtn').disabled = false;
         fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
+        fbOnlineEnter(); // タイトル表示時：在席プレゼンス（online）を登録／維持する
         fbPollWaiting(); // タイトルに戻ったら待機者をすぐ確認する
+        fbPollOnline(); // タイトルに戻ったらオンライン人数もすぐ確認する
       }
       function hideLobbyOverlays() {
         document.getElementById('startOverlay').hidden = true;
@@ -5984,6 +6151,7 @@
       /* 世界ランキングを取得する。名前が設定済みなら自分の記録も登録しておく */
       fbFetchRanking();
       fbCheckClosed(); // 起動時（タイトル画面表示時）に閉鎖状態を確認する。取得できない場合は開いている扱い
+      fbOnlineEnter(); // 起動時（タイトル画面表示時）：在席プレゼンス（online）を登録する
       if (myName()) fbSaveSelf(true);
       updateEnemyLabel();
       fitArena();
