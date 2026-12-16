@@ -1924,8 +1924,14 @@
       /* ページを閉じる／離れる時は在席ドキュメントを消しに行く（waiting とは別に登録する） */
       window.addEventListener('pagehide', function () { fbOnlineLeave(); });
       window.addEventListener('beforeunload', function () { fbOnlineLeave(); });
-      /* bfcache 等でページが復帰した場合は在席を登録し直す */
-      window.addEventListener('pageshow', function () { fbOnlineEnter(); });
+      /* bfcache 等でページが復帰した場合は在席を登録し直す。
+         あわせて、復帰時は前回の画面（対戦中・結果画面・開いたパネル等）が
+         そのまま復元されてしまうため、必ずタイトル画面から始める。
+         ユーザーネーム・レート・設定などの保存データには触れない */
+      window.addEventListener('pageshow', function (ev) {
+        if (ev && ev.persisted) { try { backToTitle(); } catch (e) { /* 失敗しても在席登録は続ける */ } }
+        fbOnlineEnter();
+      });
       /* ---------- タイトル画面での待機者ウォッチ ---------- */
       var waitingNotified = {}; // 通知済みの待機者キー（ドキュメントID|startedAtミリ秒）
       var waitingPollBusy = false;
@@ -5573,7 +5579,19 @@
         if (ro) ro.hidden = true;
         var so = document.getElementById('statsOverlay');
         if (so) so.hidden = true;
-        document.getElementById('startOverlay').hidden = false;
+        /* 開いたままのパネル類もすべて閉じて、タイトル画面だけを表示する */
+        var dk = document.getElementById('deckOverlay');
+        if (dk) dk.hidden = true;
+        var zk = document.getElementById('zukanOverlay');
+        if (zk) zk.hidden = true;
+        var qo = document.getElementById('quitOverlay');
+        if (qo) qo.hidden = true;
+        var mo = document.getElementById('mmOverlay');
+        if (mo) mo.hidden = true;
+        var sov = document.getElementById('startOverlay');
+        sov.hidden = false;
+        sov.scrollTop = 0; // タイトル画面は常に一番上から表示する
+        try { window.scrollTo(0, 0); } catch (e) { /* 無視 */ }
         document.getElementById('againBtn').disabled = false;
         fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
         fbOnlineEnter(); // タイトル表示時：在席プレゼンス（online）を登録／維持する
