@@ -564,6 +564,22 @@
       @keyframes mmDot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
       .mm-you { font-size: 12.5px; color: #9db1d8; font-weight: 700; margin: 0 0 16px; }
       .mm-you b { color: #fff; }
+      /* ---------- 待機中プレイヤーのお知らせバナー（タイトル画面） ---------- */
+      .wait-banner {
+        appearance: none; cursor: pointer; display: flex; align-items: center; gap: 9px;
+        width: 100%; max-width: 330px; margin: 0 0 14px; padding: 10px 12px;
+        background: rgba(255,201,60,.16); border: 1.5px solid var(--gold); border-radius: 10px;
+        color: #fff; font-family: inherit; text-align: left;
+      }
+      .wait-banner[hidden] { display: none; }
+      .wait-banner .wait-dot {
+        width: 9px; height: 9px; border-radius: 50%; background: #57c84b; flex: none;
+        animation: waitPulse 1.3s ease-in-out infinite alternate;
+      }
+      @keyframes waitPulse { from { opacity: .45; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .wait-banner .wait-dot { animation: none; } }
+      .wait-banner .wait-txt { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 800; line-height: 1.5; }
+      .wait-banner .wait-go { color: var(--gold); font-size: 12px; font-weight: 900; white-space: nowrap; }
       @media (prefers-reduced-motion: reduce) {
         .mm-radar .ring { animation: none; opacity: .35; }
         .mm-radar .ring.r2 { transform: scale(.68); }
@@ -593,10 +609,24 @@
       <div class="arena-box" id="arenaBox">
         <canvas id="arena" width="462" height="820"></canvas>
 
+        <div class="overlay" id="quitOverlay" hidden>
+          <div class="overlay-inner">
+          <h1>試合をやめますか？</h1>
+          <p class="tagline">試合をやめてタイトルに戻りますか？<br />この試合は勝敗に記録されません</p>
+          <button class="big-btn" id="quitYesBtn">やめてタイトルへ</button>
+          <button class="sub-btn" id="quitNoBtn">つづける</button>
+          </div>
+        </div>
+
         <div class="overlay" id="startOverlay">
           <div class="overlay-inner">
           <h1>ミニ<span class="accent">ロワイヤル</span></h1>
           <p class="tagline">3分間のリアルタイムカードバトル</p>
+          <button type="button" class="wait-banner" id="waitBanner" hidden>
+            <span class="wait-dot" aria-hidden="true"></span>
+            <span class="wait-txt" id="waitBannerText"></span>
+            <span class="wait-go">オンラインへ ›</span>
+          </button>
           <div class="name-row">
             <label for="nameInput">ユーザーネーム</label>
             <input id="nameInput" type="text" maxlength="12" placeholder="名前を入力" autocomplete="off" />
@@ -818,6 +848,7 @@
         <button class="ghost-btn" id="soundBtn">サウンド：ON</button>
         <button class="ghost-btn" id="deckBtnFoot">デッキ編成</button>
         <button class="ghost-btn" id="resetBtn">はじめから</button>
+        <button class="ghost-btn" id="quitBtn" hidden>タイトルへ</button>
       </div>
     </div>
 
@@ -1744,6 +1775,163 @@
           if (onDone) onDone(false);
         }
       }
+      /* ================= ランダムマッチ待機プレゼンス（Firestore waiting） =================
+         待機の合図は Firestore の waiting コレクションが正本。
+         ・自分がランダムマッチの待機に入ったら、自分のドキュメント
+           （ID＝プレイヤーID）を name / startedAt / updatedAt の3フィールドだけで
+           作成し、待機中は約20秒ごとに updatedAt だけをハートビート更新する。
+         ・マッチ成立・キャンセル・対戦終了・ページを閉じる等で待機を抜けたら
+           自分のドキュメントを削除する。削除が間に合わず残った場合でも、
+           読み手側が「updatedAt が60秒以内」だけを新鮮とみなすため、
+           古いドキュメントが誤って通知されることはない。
+         ・タイトル画面にいる間は約15秒ごとに waiting を確認し、自分以外の
+           新鮮な待機者がいたらバナーを出し、通知音を1回だけ鳴らす。
+           同じ待機者（同じ startedAt）には繰り返し鳴らさない。
+         ・Firestore に繋がらない場合は何も表示せず、ゲーム本体には影響させない。 */
+      var fbWaitingActive = false;
+      var fbWaitingTimer = null;
+      function fbWaitingRef() {
+        var db = fbGetDb();
+        if (!db || !playerId) return null;
+        try { return db.collection('waiting').doc(playerId); } catch (e) { return null; }
+      }
+      function fbWaitingEnter() {
+        if (fbWaitingActive) return; // 探す→待つ のサイクルをまたいでも startedAt は維持する
+        fbWaitingActive = true;
+        var ref = fbWaitingRef();
+        if (ref) {
+          try {
+            var ts = firebase.firestore.FieldValue.serverTimestamp();
+            ref.set({ name: dispName(sendName()), startedAt: ts, updatedAt: ts })
+              .then(function () { /* 登録成功 */ }, function () { /* 失敗しても対戦フローは止めない */ });
+          } catch (e) { /* 無視：プレゼンスは補助機能 */ }
+        }
+        if (fbWaitingTimer) clearInterval(fbWaitingTimer);
+        fbWaitingTimer = setInterval(function () {
+          if (!fbWaitingActive) return;
+          var r = fbWaitingRef();
+          if (!r) return;
+          try {
+            var ts2 = firebase.firestore.FieldValue.serverTimestamp();
+            r.update({ updatedAt: ts2 }).then(function () { /* ハートビート成功 */ }, function () {
+              /* ドキュメントが消えていたら作り直す */
+              try {
+                var ts3 = firebase.firestore.FieldValue.serverTimestamp();
+                r.set({ name: dispName(sendName()), startedAt: ts3, updatedAt: ts3 })
+                  .then(function () { /* 再登録成功 */ }, function () { /* 無視 */ });
+              } catch (e2) { /* 無視 */ }
+            });
+          } catch (e) { /* 無視 */ }
+        }, 20000);
+      }
+      function fbWaitingLeave() {
+        if (fbWaitingTimer) { clearInterval(fbWaitingTimer); fbWaitingTimer = null; }
+        fbWaitingActive = false;
+        var ref = fbWaitingRef();
+        if (!ref) return;
+        try { ref.delete().then(function () { /* 削除成功 */ }, function () { /* 失敗時は鮮度切れで自然に消える扱いになる */ }); }
+        catch (e) { /* 無視 */ }
+      }
+      /* ページを閉じる／離れる時は待機ドキュメントを消しに行く（非同期のため
+         完了しない場合があるが、その場合は updatedAt の鮮度切れで無効になる） */
+      window.addEventListener('pagehide', function () { fbWaitingLeave(); });
+      window.addEventListener('beforeunload', function () { fbWaitingLeave(); });
+      /* ---------- タイトル画面での待機者ウォッチ ---------- */
+      var waitingNotified = {}; // 通知済みの待機者キー（ドキュメントID|startedAtミリ秒）
+      var waitingPollBusy = false;
+      var waitingPollTimer = null;
+      function fbTsToMs(v) {
+        if (v == null) return 0;
+        if (typeof v === 'number') return isFinite(v) ? v : 0;
+        if (typeof v === 'string') { var p = Date.parse(v); return isNaN(p) ? 0 : p; }
+        try { if (typeof v.toDate === 'function') return v.toDate().getTime(); } catch (e) { /* 次の形式を試す */ }
+        if (typeof v.seconds === 'number') return v.seconds * 1000 + Math.floor((v.nanoseconds || 0) / 1000000);
+        if (v instanceof Date) return v.getTime();
+        return 0;
+      }
+      function isTitleScreenVisible() {
+        var so = document.getElementById('startOverlay');
+        if (!so || so.hidden) return false;
+        try { if (typeof state !== 'undefined' && state !== 'ready') return false; } catch (e) { /* 起動直後はタイトル扱い */ }
+        var oo = document.getElementById('onlineOverlay');
+        if (oo && !oo.hidden) return false;
+        var mo = document.getElementById('mmOverlay');
+        if (mo && !mo.hidden) return false;
+        var ro = document.getElementById('resultOverlay');
+        if (ro && !ro.hidden) return false;
+        var co = document.getElementById('closedOverlay');
+        if (co && !co.hidden) return false;
+        return true;
+      }
+      function hideWaitBanner() {
+        var b = document.getElementById('waitBanner');
+        if (b) b.hidden = true;
+      }
+      function fbWaitingNotifySound() {
+        try {
+          beep(880, 0.14, 'square', 0.055);
+          setTimeout(function () { beep(1174, 0.18, 'square', 0.055); }, 170);
+        } catch (e) { /* 音が出ない環境ではバナーだけ表示する */ }
+      }
+      function fbPollWaiting() {
+        if (waitingPollBusy) return;
+        if (!isTitleScreenVisible() || fbWaitingActive) { hideWaitBanner(); return; }
+        var db = fbGetDb();
+        if (!db) { hideWaitBanner(); return; }
+        waitingPollBusy = true;
+        try {
+          db.collection('waiting').get()
+            .then(function (snap) {
+              waitingPollBusy = false;
+              if (!isTitleScreenVisible() || fbWaitingActive) { hideWaitBanner(); return; }
+              var now = Date.now();
+              var fresh = [];
+              snap.forEach(function (doc) {
+                if (doc.id === playerId) return; // 自分自身は対象外
+                var d = doc.data() || {};
+                var upd = fbTsToMs(d.updatedAt);
+                if (!upd) return;
+                var age = now - upd;
+                if (age > 60000 || age < -30000) return; // 60秒以内だけ新鮮（未来側は時計のずれを少し許容）
+                var started = fbTsToMs(d.startedAt) || upd;
+                fresh.push({ id: doc.id, name: dispName(d.name) || 'プレイヤー', started: started, key: doc.id + '|' + started });
+              });
+              fresh.sort(function (a, b2) { return a.started - b2.started; }); // 一番長く待っている人を先に表示
+              var nextNotified = {}, hasNew = false, i;
+              for (i = 0; i < fresh.length; i++) {
+                nextNotified[fresh[i].key] = 1;
+                if (!waitingNotified[fresh[i].key]) hasNew = true;
+              }
+              waitingNotified = nextNotified;
+              var banner = document.getElementById('waitBanner');
+              var txt = document.getElementById('waitBannerText');
+              if (!fresh.length) { hideWaitBanner(); return; }
+              if (txt) {
+                txt.textContent = fresh.length === 1
+                  ? fresh[0].name + 'さんがランダムマッチ待機中！'
+                  : fresh[0].name + 'さんほか' + (fresh.length - 1) + '人がランダムマッチ待機中！';
+              }
+              if (banner) banner.hidden = false;
+              if (hasNew) fbWaitingNotifySound(); // 同じ待機者には繰り返し鳴らさない
+            }, function () {
+              waitingPollBusy = false;
+              hideWaitBanner(); // 繋がらない場合は何も表示しない
+            });
+        } catch (e) {
+          waitingPollBusy = false;
+          hideWaitBanner();
+        }
+      }
+      (function () {
+        var banner = document.getElementById('waitBanner');
+        if (banner) banner.addEventListener('click', function () {
+          var b = document.getElementById('onlineBtn');
+          if (b) b.click();
+        });
+        /* 起動直後は他の初期化が終わってから、以降は約15秒ごとに確認する */
+        setTimeout(fbPollWaiting, 2000);
+        waitingPollTimer = setInterval(fbPollWaiting, 15000);
+      })();
       function showKillConfirm(step) {
         killStep = step;
         var box = document.getElementById('killConfirm');
@@ -4823,6 +5011,7 @@
       function endGame(winner, reason) {
         if (state === 'over') return;
         state = 'over';
+        fbWaitingLeave(); // 対戦終了時にも待機プレゼンスが残っていないことを保証する
         var title = document.getElementById('resultTitle');
         var crowns = crownsOf('ally');
         var html = '';
@@ -4905,6 +5094,33 @@
         state = 'playing';
       });
       document.getElementById('toTitleBtn').addEventListener('click', function () { backToTitle(); });
+      /* ================= CPU戦の途中終了（タイトルへ） =================
+         CPU戦のときだけ「タイトルへ」ボタンを出し、確認を1回挟んでから
+         タイトルへ戻る。endGame() を通らないので、勝敗・トロフィー・戦績には
+         一切記録されない。オンライン対戦中はボタンを出さず、既存の
+         切断・終了フローには触らない。 */
+      var quitBtnEl = document.getElementById('quitBtn');
+      var quitOverlayEl = document.getElementById('quitOverlay');
+      if (quitBtnEl) quitBtnEl.addEventListener('click', function () {
+        if (state !== 'playing' || netMode !== 'cpu') return;
+        if (quitOverlayEl) quitOverlayEl.hidden = false;
+        sfx.tap();
+      });
+      var quitNoBtnEl = document.getElementById('quitNoBtn');
+      if (quitNoBtnEl) quitNoBtnEl.addEventListener('click', function () {
+        if (quitOverlayEl) quitOverlayEl.hidden = true;
+        sfx.tap();
+      });
+      var quitYesBtnEl = document.getElementById('quitYesBtn');
+      if (quitYesBtnEl) quitYesBtnEl.addEventListener('click', function () {
+        if (quitOverlayEl) quitOverlayEl.hidden = true;
+        if (state !== 'playing' || netMode !== 'cpu') return;
+        resetGame(); // 盤面を初期化するだけ。記録は endGame() 側でのみ行われる
+        state = 'ready';
+        document.getElementById('startOverlay').hidden = false;
+        fbCheckClosed(); // タイトル表示時に閉鎖状態を再確認する
+        sfx.tap();
+      });
       document.getElementById('resetBtn').addEventListener('click', function () {
         if (netMode !== 'cpu') { backToTitle(); return; }
         document.getElementById('startOverlay').hidden = true;
@@ -5136,12 +5352,45 @@
       var onlineOverlay = document.getElementById('onlineOverlay');
       var netStatusEl = document.getElementById('netStatus');
       function netStatus(msg) { if (netStatusEl) netStatusEl.textContent = msg; }
+      /* ICE設定：PeerJS 1.5.4 のデフォルトには PeerJS 公式の無料TURN
+         （turn.peerjs.com 系）が含まれるが、その中継サービスは終了して
+         名前解決もできなくなった。そのため中継が必要な回線（モバイル回線や
+         厳しいNAT配下。特にiPhone同士）では、部屋の発見や入室の合図
+         （シグナリング）は通っても WebRTC 本体がつながらず、対戦が始まらずに
+         待機画面で止まっていた。config を渡すとデフォルトは丸ごと置き換わる
+         ので、STUN は複数を明示し、TURN は現行の無料公開リレー
+         （Metered Open Relay 系）を予備として併記する。使えないサーバーは
+         候補収集の段階で自動的に外れるため、直接つながる回線には影響しない。 */
+      var NET_OPTS = { config: { iceServers: [
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302', 'stun:stun3.l.google.com:19302'] },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: ['turn:staticauth.openrelay.metered.ca:80', 'turn:staticauth.openrelay.metered.ca:443', 'turn:staticauth.openrelay.metered.ca:443?transport=tcp', 'turns:staticauth.openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayprojectsecret' },
+        { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+      ] } };
+      function newPeer(id) { return id ? new Peer(id, NET_OPTS) : new Peer(NET_OPTS); }
+      /* 接続確立のタイムアウト管理：シグナリングだけ通って WebRTC 本体が
+         つながらない場合に、待機画面で無限に止まらないようにするためのもの。
+         helloTimer＝相手の接続は来たが開始の合図（hello）が届かない場合、
+         joinTimer＝自分が入室したが開始の合図（start）が届かない場合に使う。 */
+      var helloTimer = null, joinTimer = null;
+      function clearHelloTimer() { if (helloTimer) { clearTimeout(helloTimer); helloTimer = null; } }
+      function clearJoinTimer() { if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; } }
+      function armHelloTimer(onDead) {
+        clearHelloTimer();
+        helloTimer = setTimeout(function () { helloTimer = null; onDead(); }, 20000);
+      }
+      function armJoinTimer(onDead) {
+        clearJoinTimer();
+        joinTimer = setTimeout(function () { joinTimer = null; onDead(); }, 20000);
+      }
       function makeRoomCode() {
         var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', s = '';
         for (var i = 0; i < 5; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
         return s;
       }
       function cleanupNet() {
+        fbWaitingLeave(); // 待機を抜ける経路はすべてここを通る（キャンセル・タイトル復帰・別モード開始）
+        clearHelloTimer(); clearJoinTimer();
         mmStop();
         mmUiHide();
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
@@ -5162,6 +5411,7 @@
         document.getElementById('startOverlay').hidden = false;
         document.getElementById('againBtn').disabled = false;
         fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
+        fbPollWaiting(); // タイトルに戻ったら待機者をすぐ確認する
       }
       function hideLobbyOverlays() {
         document.getElementById('startOverlay').hidden = true;
@@ -5171,6 +5421,7 @@
       }
       function startOnlineBattleAsHost() {
         if (!guestDeck) return;
+        fbWaitingLeave(); // マッチ成立：待機プレゼンスを削除
         mmStop();
         netMode = 'host'; netDead = false;
         battleDeckSnapshot = playerDeck.slice(); // 戦績用：対戦開始時点の自デッキを記録
@@ -5182,6 +5433,7 @@
         beep(660, 0.1, 'square', 0.05, 880);
       }
       function startGuestBattle() {
+        fbWaitingLeave(); // マッチ成立：待機プレゼンスを削除
         mmStop();
         netMode = 'guest'; netDead = false;
         battleDeckSnapshot = playerDeck.slice(); // 戦績用：対戦開始時点の自デッキを記録
@@ -5216,6 +5468,7 @@
           if (!data || !data.t) return;
           if (isHostSide) {
             if (data.t === 'hello') {
+              clearHelloTimer(); // 開始の合図が届いたので、接続待ちタイムアウトは解除する
               guestDeck = (Array.isArray(data.deck) && validDeck(data.deck)) ? data.deck.slice() : randomDeck();
               foeName = cleanName(data.name);
               foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
@@ -5231,6 +5484,7 @@
             }
           } else {
             if (data.t === 'start') {
+              clearJoinTimer(); // 開始の合図が届いたので、入室タイムアウトは解除する
               foeName = cleanName(data.name);
               foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
               startGuestBattle();
@@ -5256,7 +5510,7 @@
         cleanupNet();
         netBattleKind = 'room';
         var code = makeRoomCode();
-        try { peer = new Peer(NET_PREFIX + code); } catch (e) { netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
+        try { peer = newPeer(NET_PREFIX + code); } catch (e) { netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
         netStatus('部屋を作っています…');
         peer.on('open', function () {
           var out = document.getElementById('roomCodeOut');
@@ -5267,6 +5521,16 @@
           if (conn) { try { c.close(); } catch (e) { /* 既に相手がいる場合は2人目を断る */ } return; }
           conn = c;
           setupConn(true);
+          /* 合図（シグナリング）は届いても WebRTC 本体がつながらないと
+             hello が永遠に来ない。その場合は接続を切って待機を続ける */
+          armHelloTimer(function () {
+            if (conn === c && state !== 'playing') {
+              try { c.close(); } catch (e) { /* 無視 */ }
+              if (conn === c) conn = null;
+              guestDeck = null;
+              netStatus('相手の接続が完了しなかったため、その接続を切りました。コードはそのまま使えます。入室を待っています…');
+            }
+          });
         });
         peer.on('error', function (err) {
           if (err && err.type === 'unavailable-id' && hostRetry < 3) { hostRetry++; startHosting(); return; }
@@ -5281,11 +5545,20 @@
         cleanupNet();
         netBattleKind = 'room';
         netMode = 'guest';
-        try { peer = new Peer(); } catch (e) { netMode = 'cpu'; netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
+        try { peer = newPeer(); } catch (e) { netMode = 'cpu'; netStatus('接続の準備に失敗しました。もう一度試してね'); return; }
         netStatus('部屋「' + code + '」に接続しています…');
         peer.on('open', function () {
           conn = peer.connect(NET_PREFIX + code, { reliable: true });
           setupConn(false);
+          /* 部屋は見つかっても WebRTC 本体がつながらないと開始合図が来ない。
+             20秒待って始まらなければ、理由を表示して終わる（無限待機の防止） */
+          armJoinTimer(function () {
+            if (netMode === 'guest' && state !== 'playing') {
+              cleanupNet();
+              netStatus('相手と接続できませんでした。同じWi-Fi同士か、電波の良い場所でもう一度試してね');
+              sfx.error();
+            }
+          });
           conn.on('open', function () {
             try { conn.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
             netStatus('接続しました！ホストがバトルを開始します…');
@@ -5346,6 +5619,7 @@
         foeRating = 1600; // netBattleKind はランダムマッチ継続中なのでここでは戻さない
       }
       function mmGiveUp() {
+        fbWaitingLeave();
         mmStop(); mmNetReset();
         mmUiHide();
         onlineOverlay.hidden = false; // 待機画面からオンライン画面へ戻す
@@ -5357,6 +5631,7 @@
         cleanupNet();
         netBattleKind = 'random';
         mmActive = true; mmCycles = 0;
+        fbWaitingEnter(); // 待機プレゼンス登録（waiting コレクションへ）
         netStatus('ランダムマッチ：対戦相手を探しています…');
         mmUiShow();
         mmUiPhase('対戦相手を探しています');
@@ -5367,7 +5642,7 @@
         mmUiPhase('対戦相手を探しています');
         mmNetReset();
         var p;
-        try { p = new Peer(); } catch (e) { mmGiveUp(); return; }
+        try { p = newPeer(); } catch (e) { mmGiveUp(); return; }
         peer = p;
         var matched = false;
         p.on('open', function () {
@@ -5387,6 +5662,10 @@
                 if (state === 'ready' && netMode === 'guest') { mmActive = true; mmCycles = 0; mmProbe(); }
               });
               try { c.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
+              /* 開始合図が20秒来なければ接続を切る（下の close ハンドラが探し直しを始める） */
+              armJoinTimer(function () {
+                if (netMode === 'guest' && state !== 'playing') { try { c.close(); } catch (e) { /* 無視 */ } }
+              });
               netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
               mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
             });
@@ -5403,7 +5682,7 @@
         mmNetReset();
         var slot = Math.floor(Math.random() * MM_SLOTS);
         var p;
-        try { p = new Peer(mmSlotId(slot)); } catch (e) { mmGiveUp(); return; }
+        try { p = newPeer(mmSlotId(slot)); } catch (e) { mmGiveUp(); return; }
         peer = p;
         p.on('open', function () {
           if (!mmActive) return;
@@ -5424,6 +5703,18 @@
           conn = c;
           c.on('close', function () { if (conn === c && netMode === 'cpu') conn = null; }); // 切れた接続は空けて次の相手を受けられるようにする
           setupConn(true);
+          /* 合図だけ届いて WebRTC 本体がつながらない相手だと、hello が来ずに
+             待機状態のまま固まってしまう。その場合は接続を切って探し直す */
+          armHelloTimer(function () {
+            if (conn === c && state !== 'playing') {
+              try { c.close(); } catch (e) { /* 無視 */ }
+              if (conn === c) conn = null;
+              guestDeck = null;
+              mmActive = true; mmCycles = 0;
+              netStatus('ランダムマッチ：相手の接続が完了しなかったので、探し直します…');
+              mmProbe();
+            }
+          });
           netStatus('対戦相手が見つかりました！バトルを開始します…');
           mmUiPhase('対戦相手が見つかりました！バトルを開始します');
         });
@@ -5434,6 +5725,7 @@
             if (mmCycles >= 4) { mmGiveUp(); return; }
             mmProbe();
           } else {
+            fbWaitingLeave();
             mmStop();
             mmUiHide();
             onlineOverlay.hidden = false; // 待機画面からオンライン画面へ戻す
@@ -5550,6 +5842,12 @@
         else { updateParticles(dt); elapsed += dt * 0.3; }
         drawArena();
         if (state !== 'ready') { refreshHud(); refreshHand(false); }
+        /* 「タイトルへ」ボタンはCPU戦の対戦中だけ表示する */
+        if (quitBtnEl) {
+          var showQuit = (state === 'playing' && netMode === 'cpu');
+          if (quitBtnEl.hidden === showQuit) quitBtnEl.hidden = !showQuit;
+          if (!showQuit && quitOverlayEl && !quitOverlayEl.hidden) quitOverlayEl.hidden = true;
+        }
       }
       /* ---------- 管理者モードの操作 ---------- */
       (function () {
