@@ -5554,6 +5554,11 @@
         clearJoinTimer();
         joinTimer = setTimeout(function () { joinTimer = null; onDead(); }, 20000);
       }
+      /* ランダムマッチ専用の通知フック：setupConn が hello（ホスト側）／
+         start（ゲスト側）を受けた瞬間に呼ばれる。ランダムマッチ中だけ
+         ランダムマッチ側が関数を差し込み、それ以外（部屋コード方式・CPU戦）
+         では常に null のため、共用ハンドラの挙動は一切変わらない。 */
+      var netHelloHook = null, netStartHook = null;
       function makeRoomCode() {
         var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', s = '';
         for (var i = 0; i < 5; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -5654,6 +5659,7 @@
           if (isHostSide) {
             if (data.t === 'hello') {
               clearHelloTimer(); // 開始の合図が届いたので、接続待ちタイムアウトは解除する
+              if (netHelloHook) { try { netHelloHook(); } catch (e) { /* フック側の失敗で対戦開始を止めない */ } }
               guestDeck = (Array.isArray(data.deck) && validDeck(data.deck)) ? data.deck.slice() : randomDeck();
               foeName = cleanName(data.name);
               foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
@@ -5670,6 +5676,7 @@
           } else {
             if (data.t === 'start') {
               clearJoinTimer(); // 開始の合図が届いたので、入室タイムアウトは解除する
+              if (netStartHook) { try { netStartHook(); } catch (e) { /* フック側の失敗で対戦開始を止めない */ } }
               foeName = cleanName(data.name);
               foeRating = (typeof data.rating === 'number' && isFinite(data.rating)) ? Math.round(data.rating) : 1600;
               startGuestBattle();
@@ -5763,17 +5770,36 @@
          古い方＝ホスト（接続を待つ側）、新しい方＝ゲスト（接続しに行く側）。
          同値なら playerId の辞書順で小さい方をホストにする。
          これにより「両方探す／両方待つ」のすれ違いが構造的に起きない。
-         無限待機の防止：ピア登録（open）待ちは約8秒、接続試行は約10秒で
-         見切って再試行し、開始から約90秒で諦め表示を出す。 */
+         無限待機の防止：ピア登録（open）待ちは約8秒、接続試行は約12秒で
+         見切って再試行し、開始から約90秒で諦め表示を出す。
+         接続まわりの追加の決まり：
+         ・表示は段階分けする。「見つかりました」は通信路（conn）が開いて
+           から（ゲスト側）／ hello が届いてから（ホスト側）だけ出し、
+           それまでは「接続中…」と表示して、体感と実状態を一致させる。
+         ・自分の startedAt がサーバー時刻で確定する（自分の waiting
+           ドキュメントを読み戻せる）までは、相手への接続を開始しない。
+           未確定の間はポーリングだけを続ける。
+         ・発信試行中に着信が来たら（相互接続）、startedAt 比較で自分が
+           ホスト役なら着信を採用して発信を取り消し、ゲスト役なら従来
+           どおり着信を閉じる。
+         ・見切り時間は両側とも約12秒に揃える（ゲストの接続見切り＝
+           MM_CONNECT_TIMEOUT、ホストの hello 待ち＝MM_HELLO_TIMEOUT。
+           共用の armHelloTimer（20秒）は部屋コード方式用に温存し、
+           ランダムマッチ側は専用タイマーで調整する）。失敗した相手への
+           クールダウンは両側とも MM_FAIL_COOLDOWN（15秒）で共通にし、
+           同一ペアの即時再マッチ繰り返しを断つ。 */
       var MM_PEER_OPEN_TIMEOUT = 8000;
-      var MM_CONNECT_TIMEOUT = 10000;
+      var MM_CONNECT_TIMEOUT = 12000;
+      var MM_HELLO_TIMEOUT = 12000;
       var MM_DEADLINE = 90000;
       var MM_POLL_MS = 2500;
       var MM_FAIL_COOLDOWN = 15000;
       var mmActive = false, mmTimer = null;
-      var mmPeerTimer = null, mmConnTimer = null, mmRetryTimer = null;
+      var mmPeerTimer = null, mmConnTimer = null, mmRetryTimer = null, mmHelloTimer = null;
       var mmPeerReady = false, mmPollBusy = false;
       var mmMyStartedAt = 0, mmDeadlineAt = 0;
+      var mmMyStartedConfirmed = false; // 自分の startedAt がサーバー時刻で確定したか
+      var mmKnownStarted = {}; // ポーリングで見た他待機者の startedAt（playerId → ミリ秒）
       var mmTryingId = '', mmFailUntil = {};
       /* ---------- ランダムマッチ待機画面の表示制御 ---------- */
       var mmUiTimer = null, mmStartedAt = 0;
@@ -5808,12 +5834,44 @@
         mmStartedAt = 0;
       }
       function mmPeerId(pid) { return NET_PREFIX + 'u-' + pid; }
+      /* ピアID（NET_PREFIX + 'u-' + playerId）から playerId を取り出す。
+         取れなければ空文字（ランダムマッチのピアでない接続）。 */
+      function mmPidFromPeerId(peerId) {
+        var pre = NET_PREFIX + 'u-';
+        if (typeof peerId === 'string' && peerId.indexOf(pre) === 0) return peerId.slice(pre.length);
+        return '';
+      }
+      /* 接続診断ログ：端末内（localStorage）に直近30件だけを残す。
+         外部送信は一切しない。記録するのはイベント種別と所要時間だけで、
+         相手のIDや名前は残さない。失敗しても対戦フローには影響させない。 */
+      function mmDiag(ev, ms) {
+        try {
+          var arr = [];
+          try { arr = JSON.parse(localStorage.getItem('minirowaiyaru_mmdiag') || '[]'); } catch (e) { arr = []; }
+          if (!Array.isArray(arr)) arr = [];
+          var ent = { t: Date.now(), ev: ev };
+          if (typeof ms === 'number' && isFinite(ms)) ent.ms = Math.round(ms);
+          arr.push(ent);
+          while (arr.length > 30) arr.shift();
+          localStorage.setItem('minirowaiyaru_mmdiag', JSON.stringify(arr));
+        } catch (e) { /* 診断ログは補助機能：書けなくても無視する */ }
+      }
+      /* ランダムマッチ専用の hello 待ちタイマー（約12秒）。
+         共用の armHelloTimer は部屋コード方式の20秒のまま温存する。 */
+      function mmClearHelloTimer() { if (mmHelloTimer) { clearTimeout(mmHelloTimer); mmHelloTimer = null; } }
+      function mmArmHelloTimer(onDead) {
+        mmClearHelloTimer();
+        mmHelloTimer = setTimeout(function () { mmHelloTimer = null; onDead(); }, MM_HELLO_TIMEOUT);
+      }
       function mmStop() {
         mmActive = false; mmPeerReady = false; mmTryingId = ''; mmPollBusy = false;
+        mmMyStartedConfirmed = false; mmKnownStarted = {};
+        netHelloHook = null; netStartHook = null;
         if (mmTimer) { clearInterval(mmTimer); mmTimer = null; }
         if (mmPeerTimer) { clearTimeout(mmPeerTimer); mmPeerTimer = null; }
         if (mmConnTimer) { clearTimeout(mmConnTimer); mmConnTimer = null; }
         if (mmRetryTimer) { clearTimeout(mmRetryTimer); mmRetryTimer = null; }
+        mmClearHelloTimer();
       }
       function mmNetReset() {
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
@@ -5835,7 +5893,8 @@
         cleanupNet();
         netBattleKind = 'random';
         mmActive = true;
-        mmMyStartedAt = Date.now(); // 自分の startedAt の目安（サーバー時刻が読めたら差し替える）
+        mmMyStartedAt = Date.now(); // 自分の startedAt の目安（サーバー時刻で確定するまでは接続に使わない）
+        mmMyStartedConfirmed = false; mmKnownStarted = {};
         mmDeadlineAt = Date.now() + MM_DEADLINE;
         mmFailUntil = {};
         fbWaitingEnter(); // 待機プレゼンス登録（waiting コレクションへ）
@@ -5896,24 +5955,66 @@
         mmRetryTimer = setTimeout(mmCreatePeer, 1500);
       }
       /* ホスト役：自分より新しい待機者からの接続を受ける。
-         hello が来なければ接続を切って待機に戻る（待機自体は継続する）。 */
+         hello が来なければ接続を切って待機に戻る（待機自体は継続する）。
+         表示は段階分けし、着信の時点では「接続中…」だけを出し、
+         「見つかりました」相当の表示は hello が届いてからにする
+         （hello 受信＝対戦開始なので、実際には開始へ直行する）。
+         発信試行中に着信が来た場合（相互接続）は即座に閉じず、
+         startedAt 比較（同値は playerId の辞書順）で自分がホスト役なら
+         着信を採用して発信を取り消し、自分がゲスト役なら従来どおり
+         着信を閉じて発信を続ける。 */
       function mmOnIncoming(c) {
-        if (!mmActive || conn) { try { c.close(); } catch (e) { /* 既に相手がいる場合は2人目を断る */ } return; }
+        if (!mmActive) { try { c.close(); } catch (e) { /* 無視 */ } return; }
+        if (conn) {
+          var rescued = false;
+          if (mmTryingId) {
+            var inPid = mmPidFromPeerId(c.peer);
+            var inStarted = inPid ? mmKnownStarted[inPid] : undefined;
+            if (inPid && typeof inStarted === 'number' && mmMyStartedConfirmed &&
+                (mmMyStartedAt < inStarted || (mmMyStartedAt === inStarted && playerId < inPid))) {
+              /* 自分がホスト役：発信を取り消して、この着信を採用する */
+              var outConn = conn; conn = null;
+              if (mmConnTimer) { clearTimeout(mmConnTimer); mmConnTimer = null; }
+              clearJoinTimer();
+              netStartHook = null;
+              if (netMode === 'guest') netMode = 'cpu';
+              mmTryingId = '';
+              guestDeck = null;
+              try { outConn.close(); } catch (e) { /* 無視 */ }
+              mmDiag('rescue-adopt');
+              rescued = true;
+            }
+          }
+          if (!rescued) { try { c.close(); } catch (e) { /* 既に相手がいる／自分がゲスト役の場合は着信を断る */ } return; }
+        }
         conn = c;
+        var incomingAt = Date.now();
+        mmDiag('host-incoming');
         setupConn(true);
-        netStatus('対戦相手が見つかりました！バトルを開始します…');
-        mmUiPhase('対戦相手が見つかりました！バトルを開始します');
+        netHelloHook = function () {
+          mmClearHelloTimer();
+          mmDiag('host-hello', Date.now() - incomingAt);
+          mmUiPhase('対戦相手が見つかりました！バトルを開始します');
+        };
+        netStatus('ランダムマッチ：相手と接続中…');
+        mmUiPhase('接続中…');
         c.on('close', function () {
           if (mmActive && conn === c && state !== 'playing') {
-            conn = null; guestDeck = null; clearHelloTimer();
+            conn = null; guestDeck = null; mmClearHelloTimer(); netHelloHook = null;
+            mmDiag('host-close-before-hello', Date.now() - incomingAt);
             mmUiPhase('相手が来るのを待っています');
           }
         });
-        armHelloTimer(function () {
+        mmArmHelloTimer(function () {
           if (conn === c && state !== 'playing') {
             try { c.close(); } catch (e) { /* 無視 */ }
             if (conn === c) conn = null;
-            guestDeck = null;
+            guestDeck = null; netHelloHook = null;
+            /* 失敗した相手はゲスト側と同じ15秒のクールダウンに入れる
+               （役割が入れ替わった時に同一ペアで即再マッチしないため） */
+            var failPid = mmPidFromPeerId(c.peer);
+            if (failPid) mmFailUntil[failPid] = Date.now() + MM_FAIL_COOLDOWN;
+            mmDiag('host-hello-timeout', Date.now() - incomingAt);
             if (mmActive) {
               netStatus('ランダムマッチ：相手の接続が完了しなかったので、待機を続けます…');
               mmUiPhase('相手が来るのを待っています');
@@ -5924,7 +6025,11 @@
       /* waiting を約2.5秒ごとに読み、新鮮な他の待機者から役割を決める。
          自分より古い待機者がいれば自分がゲストとして接続しに行き、
          自分が最古ならホストとして接続を待つ（自分のピアは登録済みで、
-         接続は mmOnIncoming が受ける）。 */
+         接続は mmOnIncoming が受ける）。
+         自分のドキュメントが読み戻せて startedAt がサーバー時刻で確定する
+         までは、役割判定が両側で食い違う窓を避けるため接続を開始しない
+         （ポーリングだけを続ける）。見た待機者の startedAt は
+         mmKnownStarted に控え、相互接続時の役割比較にも使う。 */
       function mmPoll() {
         if (!mmActive || mmPollBusy) return;
         if (Date.now() >= mmDeadlineAt) { mmGiveUp(); return; }
@@ -5947,9 +6052,15 @@
                 var age = now - upd;
                 if (age > 60000 || age < -30000) return; // 60秒以内だけ新鮮（未来側は時計のずれを少し許容）
                 var started = fbTsToMs(d.startedAt) || upd;
-                if (doc.id === playerId) { mmMyStartedAt = started; return; } // 自分の startedAt はサーバー時刻で確定させる
+                if (doc.id === playerId) { mmMyStartedAt = started; mmMyStartedConfirmed = true; return; } // 自分の startedAt はサーバー時刻で確定させる
+                mmKnownStarted[doc.id] = started;
                 others.push({ id: doc.id, started: started });
               });
+              if (!mmMyStartedConfirmed) {
+                /* 自分の startedAt が未確定の間は接続を開始しない */
+                mmUiPhase('対戦相手を探しています');
+                return;
+              }
               /* 自分より古い待機者（＝ホスト役）だけが接続先の候補になる。
                  同値なら playerId の辞書順で小さい方がホスト。 */
               var hosts = [], i;
@@ -5970,32 +6081,48 @@
             }, function () { mmPollBusy = false; /* 読めない回は次のポーリングで再試行する */ });
         } catch (e) { mmPollBusy = false; }
       }
-      /* ゲスト役：ホスト役の待機者のピアへ接続する。開始まで約10秒で
-         見切り、失敗したらその候補を少し外して待機／次の候補へ進む。 */
+      /* ゲスト役：ホスト役の待機者のピアへ接続する。開始まで約12秒で
+         見切り、失敗したらその候補を少し外して待機／次の候補へ進む。
+         表示は段階分けし、接続を試みている間は「接続中…」だけを出し、
+         「見つかりました」は通信路（conn）が開いてから表示する。 */
       function mmConnectTo(w) {
         if (!mmActive || !mmPeerReady || !peer) return;
+        if (!mmMyStartedConfirmed) return; // 自分の startedAt が未確定の間は接続しない
         mmTryingId = w.id;
+        var attemptAt = Date.now();
+        mmDiag('guest-connect');
         var c;
         try { c = peer.connect(mmPeerId(w.id), { reliable: true }); }
-        catch (e) { mmFailAttempt(w.id); return; }
+        catch (e) { mmDiag('guest-connect-error'); mmFailAttempt(w.id); return; }
         conn = c; netMode = 'guest';
         setupConn(false);
-        netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
-        mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
+        netStartHook = function () { mmDiag('guest-start', Date.now() - attemptAt); };
+        netStatus('ランダムマッチ：相手と接続中…');
+        mmUiPhase('接続中…');
         if (mmConnTimer) clearTimeout(mmConnTimer);
         mmConnTimer = setTimeout(function () {
           mmConnTimer = null;
           if (mmActive && conn === c && state !== 'playing') {
+            mmDiag('guest-timeout', Date.now() - attemptAt);
             try { c.close(); } catch (e) { /* 無視 */ }
             mmFailAttempt(w.id);
           }
         }, MM_CONNECT_TIMEOUT);
         c.on('open', function () {
+          mmDiag('guest-open', Date.now() - attemptAt);
           try { c.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
+          mmDiag('guest-hello-sent', Date.now() - attemptAt);
+          if (mmActive && conn === c && state !== 'playing') {
+            netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
+            mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
+          }
         });
         c.on('close', function () {
           /* 開始前に切れたら（相手が対戦中だった等）その候補を見切って探し直す */
-          if (mmActive && conn === c && state !== 'playing') mmFailAttempt(w.id);
+          if (mmActive && conn === c && state !== 'playing') {
+            mmDiag('guest-close-before-start', Date.now() - attemptAt);
+            mmFailAttempt(w.id);
+          }
         });
       }
       function mmFailAttempt(id) {
@@ -6003,6 +6130,7 @@
         if (mmTryingId === id) mmTryingId = '';
         if (mmConnTimer) { clearTimeout(mmConnTimer); mmConnTimer = null; }
         clearJoinTimer();
+        netStartHook = null; // 失敗した試行のフックは残さない（成功時は mmStop が解除する）
         if (conn) { var c = conn; conn = null; try { c.close(); } catch (e) { /* 無視 */ } }
         if (netMode === 'guest') netMode = 'cpu';
         guestDeck = null;
