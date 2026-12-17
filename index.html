@@ -237,6 +237,25 @@
         border-radius: 10px; font-family: inherit; font-size: 14px; font-weight: 800;
         padding: 9px 22px; min-height: 40px;
       }
+      .online-main-btn {
+        appearance: none; cursor: pointer; margin-top: 14px;
+        background: linear-gradient(180deg, #ffe066 0%, #ffc93c 48%, #ff9f1a 100%);
+        color: #3a2500; border: 2.5px solid #fff3a6;
+        border-radius: 14px; font-family: inherit; font-size: 17px; font-weight: 900;
+        letter-spacing: .06em; line-height: 1.2;
+        padding: 14px 36px; min-height: 56px; min-width: min(250px, 82vw);
+        box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 20px rgba(255,185,0,.65), 0 6px 0 #b87a00, 0 12px 24px rgba(0,0,0,.45);
+        text-shadow: 0 1px 0 rgba(255,255,255,.5);
+        animation: onlinePulse 1.8s ease-in-out infinite;
+      }
+      .online-main-btn:active { transform: translateY(3px); box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 16px rgba(255,185,0,.55), 0 3px 0 #b87a00, 0 8px 16px rgba(0,0,0,.4); }
+      @keyframes onlinePulse {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 16px rgba(255,185,0,.55), 0 6px 0 #b87a00, 0 12px 24px rgba(0,0,0,.45); }
+        50% { transform: scale(1.025); box-shadow: 0 0 0 3px rgba(255,220,90,.55), 0 0 30px rgba(255,185,0,.95), 0 6px 0 #b87a00, 0 14px 28px rgba(0,0,0,.5); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .online-main-btn { animation: none; box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 22px rgba(255,185,0,.7), 0 6px 0 #b87a00, 0 12px 24px rgba(0,0,0,.45); }
+      }
       .record-line { margin: 12px 0 0; font-size: 12.5px; color: var(--gold); font-weight: 700; }
       /* ---------- 世界ランキング（Firebase） ---------- */
       .rank-box {
@@ -709,7 +728,7 @@
             </div>
           </div>
           <button class="big-btn" id="startBtn">バトル開始</button>
-          <button class="sub-btn" id="onlineBtn" style="border-color:var(--gold); color:var(--gold);">オンライン対戦</button>
+          <button class="online-main-btn" id="onlineBtn">オンライン対戦</button>
           <button class="sub-btn" id="deckBtn">デッキ編成</button>
           <button class="sub-btn" id="zukanBtn">カード図鑑</button>
           <button class="sub-btn" id="statsBtn">戦績</button>
