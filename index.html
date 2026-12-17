@@ -2194,6 +2194,32 @@
          名前は最大6人分まで表示し、残りは「ほか○人」と省略する（各名前も
          長い場合は切り詰める）。2行までに収まるよう CSS 側でも clamp する。
          繋がらない／タイトル画面でない場合は表示自体を隠し、ゲームには影響させない。 */
+      /* ---------- オンラインプレゼンスの自動掃除（opportunistic cleanup） ----------
+         アプリを閉じた時に削除されなかった端末の online ドキュメントは
+         updatedAt が数時間〜1日前で止まったまま残骸として残る。
+         fbPollOnline が online を取得するついでに、updatedAt が
+         ONLINE_STALE_MS 以上前の他人のドキュメントを削除する
+         （waiting の fbCleanupStaleWaiting と同型）。閾値5分は表示窓90秒より
+         十分大きく、ハートビート30秒の欠けでは誤削除しない。
+         削除に失敗してもオンライン表示には一切影響させない。 */
+      var ONLINE_STALE_MS = 300000;
+      function fbCleanupStaleOnline(snap, db) {
+        if (!snap || !db) return;
+        var now = Date.now();
+        try {
+          snap.forEach(function (doc) {
+            if (doc.id === playerId) return; // 自分のドキュメントは消さない
+            var d = doc.data() || {};
+            var upd = fbTsToMs(d.updatedAt);
+            if (!upd) return; // 時刻が読めないものは触らない（サーバー時刻の確定待ち等）
+            if (now - upd <= ONLINE_STALE_MS) return;
+            try {
+              var p = db.collection('online').doc(doc.id).delete();
+              if (p && typeof p.catch === 'function') p.catch(function () { /* 掃除の失敗は無視 */ });
+            } catch (e) { /* 掃除の失敗で本来の処理は止めない */ }
+          });
+        } catch (e) { /* 同上 */ }
+      }
       var onlinePollBusy = false;
       var onlinePollTimer = null;
       function hideOnlineBox() {
@@ -2210,6 +2236,7 @@
           db.collection('online').get()
             .then(function (snap) {
               onlinePollBusy = false;
+              fbCleanupStaleOnline(snap, db); // 古い残骸があればついでに掃除（失敗しても表示に影響しない）
               if (!isTitleScreenVisible()) { hideOnlineBox(); return; }
               var now = Date.now();
               var fresh = [];
