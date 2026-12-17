@@ -88,12 +88,18 @@
         background: rgba(10, 16, 32, .78); color: #f2f6ff; padding: 24px 20px;
         backdrop-filter: blur(2px);
         overflow-y: auto;
+        overflow-anchor: none;
       }
       /* 中身がアリーナより高い時は上端からスクロールでき、収まる時は中央に来るようにする */
       .overlay-inner {
         margin-top: auto; margin-bottom: auto; width: 100%;
         display: flex; flex-direction: column; align-items: center;
       }
+      /* タイトル画面だけ：内容が縦に溢れる時に justify-content:center のままだと
+         上部がスクロール範囲外へ押し出され、scrollTop=0 でも先頭まで戻れない。
+         flex-start にし、中央寄せは .overlay-inner の auto マージンに任せる
+         （収まる時は中央、溢れる時は上端からスクロールできる） */
+      #startOverlay { justify-content: flex-start; }
       .name-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; width: 100%; max-width: 330px; }
       .name-row label { font-size: 14.5px; font-weight: 900; color: #fff; white-space: nowrap; letter-spacing: .02em; }
       .name-row input {
@@ -929,6 +935,46 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script>
       'use strict';
+      /* ブラウザのスクロール位置復元を無効化する（タイトル画面が途中から開く不具合対策） */
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      /* ================= タイトル画面のスクロール位置ピン留め =================
+         実際にスクロールするのはタイトルオーバーレイ自身（#startOverlay）。
+         表示のたびに先頭へ戻し、非同期描画（ランキング取得・オンライン人数・
+         待機バナー）で内容の高さが変わっても約1.2秒間は先頭に固定する。
+         ただしユーザーが自分でスクロールを始めたら、それ以降の再リセットは打ち切る。 */
+      var titlePinSession = 0;
+      var titlePinUntil = 0;
+      var titlePinListenersAttached = false;
+      function cancelTitlePin() { titlePinSession++; titlePinUntil = 0; }
+      function attachTitlePinListeners(ov) {
+        if (titlePinListenersAttached || !ov) return;
+        titlePinListenersAttached = true;
+        ov.addEventListener('touchstart', cancelTitlePin, { passive: true });
+        ov.addEventListener('wheel', cancelTitlePin, { passive: true });
+        ov.addEventListener('pointerdown', cancelTitlePin);
+        ov.addEventListener('scroll', function () {
+          /* 自分で下へスクロールしたら（scrollTop が 0 でない）ピン留めを打ち切る。
+             ピン留め自身が scrollTop=0 にした時のイベントでは打ち切らない */
+          if (ov.scrollTop > 4) cancelTitlePin();
+        }, { passive: true });
+      }
+      function pinTitleScrollTop() {
+        var ov = document.getElementById('startOverlay');
+        if (!ov) return;
+        attachTitlePinListeners(ov);
+        var session = ++titlePinSession;
+        titlePinUntil = Date.now() + 1200;
+        function apply() {
+          if (session !== titlePinSession) return;
+          if (Date.now() > titlePinUntil) return;
+          if (!ov.hidden) ov.scrollTop = 0;
+        }
+        apply();
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
+        setTimeout(apply, 120);
+        setTimeout(apply, 450);
+        setTimeout(apply, 1000);
+      }
       /* ================= 基本データ ================= */
       /* フィールド：本家アリーナの比率（横18タイル×縦32タイル）に合わせて 462×820 に拡大。
          1タイル＝W/18≒25.7px のまま縦を28タイル相当→32タイル相当へ。タワー位置・川・橋・
@@ -1953,6 +1999,13 @@
          ユーザーネーム・レート・設定などの保存データには触れない */
       window.addEventListener('pageshow', function (ev) {
         if (ev && ev.persisted) { try { backToTitle(); } catch (e) { /* 失敗しても在席登録は続ける */ } }
+        else {
+          /* 通常表示でも、タイトルが見えているなら先頭にピン留めする */
+          try {
+            var pso = document.getElementById('startOverlay');
+            if (pso && !pso.hidden) pinTitleScrollTop();
+          } catch (e) { /* 無視 */ }
+        }
         fbOnlineEnter();
       });
       /* ---------- タイトル画面での待機者ウォッチ ---------- */
@@ -5196,6 +5249,7 @@
         if (state === 'over') {
           state = 'ready';
           document.getElementById('startOverlay').hidden = false;
+          pinTitleScrollTop(); // タイトルを先頭から表示する
           fbCheckClosed(); // タイトル表示時に閉鎖状態を再確認する
         }
         document.getElementById('tip').textContent = 'デッキを更新したよ！';
@@ -5312,6 +5366,7 @@
         resetGame(); // 盤面を初期化するだけ。記録は endGame() 側でのみ行われる
         state = 'ready';
         document.getElementById('startOverlay').hidden = false;
+        pinTitleScrollTop(); // タイトルを先頭から表示する
         fbCheckClosed(); // タイトル表示時に閉鎖状態を再確認する
         sfx.tap();
       });
@@ -5618,7 +5673,7 @@
         if (mo) mo.hidden = true;
         var sov = document.getElementById('startOverlay');
         sov.hidden = false;
-        sov.scrollTop = 0; // タイトル画面は常に一番上から表示する
+        pinTitleScrollTop(); // タイトル画面は常に一番上から表示する
         try { window.scrollTo(0, 0); } catch (e) { /* 無視 */ }
         document.getElementById('againBtn').disabled = false;
         fbCheckClosed(); // タイトルに戻るたびに閉鎖状態を再確認する
@@ -6415,6 +6470,15 @@
       fitArena();
       setTimeout(fitArena, 80);
       setTimeout(fitArena, 350);
+      /* 初回ロード時もタイトルを先頭から表示する（従来はリセット経路が無かった） */
+      pinTitleScrollTop();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { pinTitleScrollTop(); });
+      }
+      window.addEventListener('load', function () {
+        var iso = document.getElementById('startOverlay');
+        if (iso && !iso.hidden) pinTitleScrollTop();
+      });
       requestAnimationFrame(loop);
 </script>
   </body>
