@@ -262,7 +262,7 @@
       /* ---------- 世界ランキング（Firebase） ---------- */
       .rank-box {
         background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
-        border-radius: 12px; padding: 10px 14px; margin-top: 12px; width: 100%; max-width: 330px;
+        border-radius: 12px; padding: 10px 14px; margin-top: 18px; width: 100%; max-width: 330px;
       }
       .rank-head { font-size: 13px; font-weight: 900; color: var(--gold); margin-bottom: 6px; }
       .rank-row { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; font-weight: 700; color: #eef2fb; padding: 2.5px 0; }
@@ -687,6 +687,7 @@
             <b>3.</b> 敵タワーを壊すとクラウン獲得<br />
             <b>4.</b> キングタワーを落とせば即勝利！
           </div>
+          <button class="online-main-btn" id="onlineBtn">オンライン対戦</button>
           <div class="rank-box" id="rankBox">
             <div class="rank-head-row">
               <div class="rank-head">♛ 世界ランキング TOP 3</div>
@@ -731,7 +732,6 @@
               </div>
             </div>
           </div>
-          <button class="online-main-btn" id="onlineBtn">オンライン対戦</button>
           <div class="diff-box">
             <div class="diff-label">CPUの強さ（CPU戦のときだけ）</div>
             <div class="diff-seg" id="diffSeg">
