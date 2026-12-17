@@ -94,14 +94,16 @@
         margin-top: auto; margin-bottom: auto; width: 100%;
         display: flex; flex-direction: column; align-items: center;
       }
-      .name-row { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; width: 100%; max-width: 330px; }
-      .name-row label { font-size: 12.5px; font-weight: 800; color: #c6d4f2; white-space: nowrap; }
+      .name-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; width: 100%; max-width: 330px; }
+      .name-row label { font-size: 14.5px; font-weight: 900; color: #fff; white-space: nowrap; letter-spacing: .02em; }
       .name-row input {
-        flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px;
-        border: 1.5px solid rgba(255,255,255,.45); background: rgba(255,255,255,.10);
-        color: #fff; font-family: inherit; font-size: 14px; font-weight: 700;
+        flex: 1; min-width: 0; padding: 11px 12px; border-radius: 10px;
+        border: 2px solid rgba(255,201,60,.75); background: rgba(16,26,52,.85);
+        box-shadow: 0 0 0 2px rgba(255,201,60,.16), inset 0 1px 3px rgba(0,0,0,.45);
+        color: #fff; font-family: inherit; font-size: 15px; font-weight: 700;
       }
-      .name-row input::placeholder { color: rgba(255,255,255,.4); }
+      .name-row input:focus { outline: none; border-color: #ffc93c; box-shadow: 0 0 0 3px rgba(255,201,60,.35), inset 0 1px 3px rgba(0,0,0,.45); }
+      .name-row input::placeholder { color: rgba(255,255,255,.45); }
       .name-note { margin: -6px 0 14px; width: 100%; max-width: 330px; font-size: 13px; line-height: 1.65; color: #ffffff; font-weight: 700; text-align: left; background: rgba(255, 201, 60, .14); border: 1px solid rgba(255, 201, 60, .55); border-radius: 9px; padding: 8px 10px; box-sizing: border-box; }
       .pub-link {
         display: block; width: 100%; max-width: 330px; margin: 4px 0 14px;
@@ -251,7 +253,7 @@
       .online-main-btn:active { transform: translateY(3px); box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 16px rgba(255,185,0,.55), 0 3px 0 #b87a00, 0 8px 16px rgba(0,0,0,.4); }
       @keyframes onlinePulse {
         0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 16px rgba(255,185,0,.55), 0 6px 0 #b87a00, 0 12px 24px rgba(0,0,0,.45); }
-        50% { transform: scale(1.025); box-shadow: 0 0 0 3px rgba(255,220,90,.55), 0 0 30px rgba(255,185,0,.95), 0 6px 0 #b87a00, 0 14px 28px rgba(0,0,0,.5); }
+        50% { transform: scale(1.015); box-shadow: 0 0 0 3px rgba(255,220,90,.55), 0 0 24px rgba(255,185,0,.9), 0 6px 0 #b87a00, 0 14px 28px rgba(0,0,0,.5); }
       }
       @media (prefers-reduced-motion: reduce) {
         .online-main-btn { animation: none; box-shadow: 0 0 0 2px rgba(255,201,60,.38), 0 0 22px rgba(255,185,0,.7), 0 6px 0 #b87a00, 0 12px 24px rgba(0,0,0,.45); }
@@ -475,7 +477,9 @@
       .big-btn:disabled { filter: grayscale(.7); opacity: .55; box-shadow: none; }
 
       /* ---------- CPU難易度（タイトル画面のセレクタ） ---------- */
-      .diff-box { width: 100%; max-width: 340px; margin-bottom: 12px; }
+      /* margin-top: 上のオンライン対戦ボタン（脈動アニメーションの transform と下向きシャドウで
+         見た目が下へ広がる）との間に実間隔を確保し、ラベルがボタンに被らないようにする */
+      .diff-box { width: 100%; max-width: 340px; margin: 18px 0 12px; }
       .diff-label { font-size: 12px; font-weight: 800; color: #c6d4f2; margin-bottom: 6px; }
       .diff-seg { display: flex; gap: 6px; }
       .diff-seg button {
