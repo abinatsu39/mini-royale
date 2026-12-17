@@ -276,6 +276,56 @@
       .rank-row .rank-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .rank-row .rank-rate { font-variant-numeric: tabular-nums; font-weight: 900; }
       .rank-row.me { color: var(--gold); }
+      .rank-title {
+        flex: none; align-self: center; font-size: 10px; font-weight: 900; letter-spacing: .03em;
+        color: #ffd76a; background: rgba(255,201,60,.13); border: 1px solid rgba(255,201,60,.55);
+        border-radius: 999px; padding: 1px 7px; white-space: nowrap;
+      }
+      .foe-title {
+        display: inline-block; margin-left: 5px; font-size: 10px; font-weight: 900; letter-spacing: .03em;
+        color: #ffd76a; background: rgba(255,201,60,.13); border: 1px solid rgba(255,201,60,.55);
+        border-radius: 999px; padding: 0 6px; vertical-align: 1px; white-space: nowrap;
+      }
+      .foe-title[hidden] { display: none; }
+      /* ---------- 対戦中エモート（オンライン対戦のみ） ---------- */
+      #emoteBtn {
+        position: absolute; right: 10px; bottom: 10px; z-index: 6;
+        appearance: none; cursor: pointer; font-family: inherit;
+        background: rgba(13,22,48,.88); color: #fff; border: 2px solid rgba(255,255,255,.4);
+        border-radius: 999px; font-size: 13px; font-weight: 900; padding: 8px 15px;
+        box-shadow: 0 4px 14px rgba(0,0,0,.35);
+      }
+      #emoteBtn[hidden] { display: none; }
+      #emoteBtn:disabled { opacity: .45; }
+      #emotePanel {
+        position: absolute; right: 10px; bottom: 58px; z-index: 7;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+        background: rgba(10,16,32,.92); border: 1.5px solid rgba(255,255,255,.3);
+        border-radius: 14px; padding: 8px; width: 218px;
+        box-shadow: 0 10px 26px rgba(0,0,0,.45);
+      }
+      #emotePanel[hidden] { display: none; }
+      .emote-item {
+        appearance: none; cursor: pointer; font-family: inherit;
+        background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.22);
+        border-radius: 10px; font-size: 13.5px; font-weight: 800; padding: 9px 4px;
+      }
+      .emote-item:active { background: rgba(255,201,60,.3); }
+      .emote-bubble {
+        position: absolute; left: 50%; transform: translateX(-50%); z-index: 6;
+        background: #fff; color: #1c2440; font-size: 15px; font-weight: 900;
+        padding: 8px 15px; border-radius: 14px; max-width: 72%; text-align: center;
+        box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap;
+      }
+      .emote-bubble[hidden] { display: none; }
+      .emote-bubble.me { bottom: 15%; }
+      .emote-bubble.foe { top: 15%; }
+      .emote-bubble::after { content: ''; position: absolute; left: 50%; margin-left: -6px; border: 6px solid transparent; }
+      .emote-bubble.me::after { bottom: -12px; border-top-color: #fff; }
+      .emote-bubble.foe::after { top: -12px; border-bottom-color: #fff; }
+      .emote-bubble.pop { animation: emotePop .22s ease-out; }
+      @keyframes emotePop { from { transform: translateX(-50%) scale(.55); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .emote-bubble.pop { animation: none; } }
       .rank-self { margin: 6px 0 0; font-size: 12px; color: #c6d4f2; font-weight: 700; }
       .rank-note { margin: 4px 0 0; font-size: 10.5px; color: #9db1d8; line-height: 1.6; font-weight: 600; }
       .rank-more-btn {
@@ -644,7 +694,7 @@
     <div class="wrap">
       <div class="hud">
         <div class="side enemy">
-          <div class="who">あいて ・ <span id="enemyDeckName">CPU</span></div>
+          <div class="who">あいて ・ <span id="enemyDeckName">CPU</span><span class="foe-title" id="foeTitle" hidden></span></div>
           <div class="crowns"><span class="crown-ic">♛</span> <span id="enemyCrowns">0</span></div>
         </div>
         <div class="clock" id="clockBox">
@@ -659,6 +709,11 @@
 
       <div class="arena-box" id="arenaBox">
         <canvas id="arena" width="462" height="820"></canvas>
+
+        <button type="button" id="emoteBtn" hidden>エモート</button>
+        <div id="emotePanel" hidden></div>
+        <div class="emote-bubble foe" id="bubbleFoe" hidden></div>
+        <div class="emote-bubble me" id="bubbleMe" hidden></div>
 
         <div class="overlay" id="quitOverlay" hidden>
           <div class="overlay-inner">
@@ -1571,8 +1626,9 @@
             row.className = 'rank-row' + (e.me ? ' me' : '');
             var rk = document.createElement('span'); rk.className = 'rank-no'; rk.textContent = (i + 1) + '位';
             var nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = e.me ? (myName() ? e.n + '（あなた）' : 'あなた') : e.n;
+            var tt = document.createElement('span'); tt.className = 'rank-title'; tt.textContent = rateTitle(e.r);
             var rt = document.createElement('span'); rt.className = 'rank-rate'; rt.textContent = e.r;
-            row.appendChild(rk); row.appendChild(nm); row.appendChild(rt);
+            row.appendChild(rk); row.appendChild(nm); row.appendChild(tt); row.appendChild(rt);
             listEl.appendChild(row);
           });
         } else {
@@ -1583,7 +1639,7 @@
         }
         var selfEl = document.getElementById('rankPanelSelf');
         if (selfEl) {
-          selfEl.textContent = 'あなた：レート ' + records.rating +
+          selfEl.textContent = 'あなた：レート ' + records.rating + '【' + rateTitle(records.rating) + '】' +
             ((fbRankState === 'ok' && fbMyRank) ? '（世界 ' + fbMyRank + '位）' : '');
         }
       }
@@ -1599,6 +1655,17 @@
       function sendName() { return myName() || 'プレイヤー'; }
       function dispName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 20); }
       function clampRating(r) { return Math.max(0, Math.min(10000, Math.round(r))); }
+      /* レート帯の称号（表示専用：レートから都度算出するだけで、players の
+         保存フィールドには一切含めない。1600スタートを基準にした帯） */
+      function rateTitle(r) {
+        r = (typeof r === 'number' && isFinite(r)) ? r : 1600;
+        if (r >= 2000) return 'マスター';
+        if (r >= 1850) return 'ダイヤモンド';
+        if (r >= 1700) return 'プラチナ';
+        if (r >= 1550) return 'ゴールド';
+        if (r >= 1400) return 'シルバー';
+        return 'ブロンズ';
+      }
 
       var FB_CONFIG = {
         apiKey: 'AIzaSyBGsifl3_nKDCxqjgA4Gu7z0Rpsq1wGQe4',
@@ -2045,6 +2112,31 @@
           setTimeout(function () { beep(1174, 0.18, 'square', 0.055); }, 170);
         } catch (e) { /* 音が出ない環境ではバナーだけ表示する */ }
       }
+      /* ---------- 待機リストの自動掃除（opportunistic cleanup） ----------
+         画面が落ちた端末の waiting ドキュメントは削除されず残骸として残る。
+         waiting を取得する経路（タイトルの待機ポーリング／ランダムマッチの
+         待機ポーリング）のついでに、updatedAt が WAITING_STALE_MS 以上前の
+         他人のドキュメントを削除する（waiting の delete はルール上だれでも可）。
+         削除に失敗しても本来の処理は止めない。マッチングの鮮度判定（60秒）や
+         既存の待機フローには一切触らない。 */
+      var WAITING_STALE_MS = 120000;
+      function fbCleanupStaleWaiting(snap, db) {
+        if (!snap || !db) return;
+        var now = Date.now();
+        try {
+          snap.forEach(function (doc) {
+            if (doc.id === playerId) return; // 自分の待機ドキュメントは消さない
+            var d = doc.data() || {};
+            var upd = fbTsToMs(d.updatedAt);
+            if (!upd) return; // 時刻が読めないものは触らない（サーバー時刻の確定待ち等）
+            if (now - upd <= WAITING_STALE_MS) return;
+            try {
+              var p = db.collection('waiting').doc(doc.id).delete();
+              if (p && typeof p.catch === 'function') p.catch(function () { /* 掃除の失敗は無視 */ });
+            } catch (e) { /* 掃除の失敗で本来の処理は止めない */ }
+          });
+        } catch (e) { /* 同上 */ }
+      }
       function fbPollWaiting() {
         if (waitingPollBusy) return;
         if (!isTitleScreenVisible() || fbWaitingActive) { hideWaitBanner(); return; }
@@ -2055,6 +2147,7 @@
           db.collection('waiting').get()
             .then(function (snap) {
               waitingPollBusy = false;
+              fbCleanupStaleWaiting(snap, db); // 古い残骸があればついでに掃除（失敗しても続行）
               if (!isTitleScreenVisible() || fbWaitingActive) { hideWaitBanner(); return; }
               var now = Date.now();
               var fresh = [];
@@ -2280,8 +2373,9 @@
             row.className = 'rank-row' + (e.me ? ' me' : '');
             var rk = document.createElement('span'); rk.className = 'rank-no'; rk.textContent = (i + 1) + '位';
             var nm = document.createElement('span'); nm.className = 'rank-name'; nm.textContent = e.me ? (myName() ? e.n + '（あなた）' : 'あなた') : e.n;
+            var tt = document.createElement('span'); tt.className = 'rank-title'; tt.textContent = rateTitle(e.r);
             var rt = document.createElement('span'); rt.className = 'rank-rate'; rt.textContent = e.r;
-            row.appendChild(rk); row.appendChild(nm); row.appendChild(rt);
+            row.appendChild(rk); row.appendChild(nm); row.appendChild(tt); row.appendChild(rt);
             listEl.appendChild(row);
           });
         } else {
@@ -2292,11 +2386,11 @@
         }
         var selfEl = document.getElementById('rankSelf');
         if (selfEl) {
-          selfEl.textContent = 'あなたのレート ' + records.rating +
+          selfEl.textContent = 'あなたのレート ' + records.rating + '【' + rateTitle(records.rating) + '】' +
             ((fbRankState === 'ok' && fbMyRank) ? '（世界 ' + fbMyRank + '位）' : '');
         }
         var rateEl = document.getElementById('myRateLine');
-        if (rateEl) rateEl.textContent = 'あなたのレート：' + records.rating + '（ランダムマッチで勝ち+30／負け-30）';
+        if (rateEl) rateEl.textContent = 'あなたのレート：' + records.rating + '【' + rateTitle(records.rating) + '】（ランダムマッチで勝ち+30／負け-30）';
         renderAdminList();
         renderRankPanel();
       }
@@ -3990,12 +4084,26 @@
       }
       /* 相手テンプレの表示（HUDとスタート画面）を更新する */
       function updateEnemyLabel() {
+        updateFoeTitle();
         var nameEl = document.getElementById('enemyDeckName');
         if (nameEl) nameEl.textContent = enemyTemplate ? enemyTemplate.name + '（CPU・' + CPU_DIFFS[cpuDiff].label + '）' : 'CPU';
         var foeEl = document.getElementById('foeLine');
         if (foeEl) foeEl.textContent = enemyTemplate
           ? '次の相手：「' + enemyTemplate.name + '」デッキ ― ' + enemyTemplate.style + '（CPUの強さ：' + CPU_DIFFS[cpuDiff].label + '）'
           : '次の相手：-';
+      }
+      /* オンライン対戦中は、相手の名前の横にレート帯の称号チップを出す。
+         レートは hello / start ハンドシェイクで交換済みの foeRating を使い、
+         称号はレートから都度算出する（表示専用）。CPU戦・未接続時は隠す。 */
+      function updateFoeTitle() {
+        var el = document.getElementById('foeTitle');
+        if (!el) return;
+        if ((netMode === 'host' || netMode === 'guest') && foeName) {
+          el.textContent = rateTitle(foeRating);
+          el.hidden = false;
+        } else {
+          el.hidden = true;
+        }
       }
 
       function aiThink(dt) {
@@ -5259,6 +5367,7 @@
       function endGame(winner, reason) {
         if (state === 'over') return;
         state = 'over';
+        setEmoteUiVisible(false); // 試合終了：エモートUIと吹き出しを片付ける
         fbWaitingLeave(); // 対戦終了時にも待機プレゼンスが残っていないことを保証する
         var title = document.getElementById('resultTitle');
         var crowns = crownsOf('ally');
@@ -5300,6 +5409,8 @@
         }
       }
       function resetGame(foeDeck) {
+        hideEmoteBubbles(); // 前の試合の吹き出しは残さない（ボタン表示は呼び出し側が管理）
+        var ep = document.getElementById('emotePanel'); if (ep) ep.hidden = true;
         units = []; projectiles = []; particles = []; floaters = []; bolts = []; spellWaves = []; spellSpawners = []; nameTags = []; delayedBombs = [];
         player = makeSide('ally', playerDeck);
         if (foeDeck && validDeck(foeDeck)) { enemyTemplate = null; enemy = makeSide('enemy', foeDeck); }
@@ -5649,6 +5760,7 @@
         mmUiHide();
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
+        setEmoteUiVisible(false); // 接続を片付ける時はエモートUIも消す
         conn = null; peer = null; guestDeck = null; netDead = false; netMode = 'cpu'; foeName = '';
         netBattleKind = 'cpu'; foeRating = 1600;
       }
@@ -5696,6 +5808,7 @@
         hideLobbyOverlays();
         resetGame(guestDeck);
         state = 'playing';
+        setEmoteUiVisible(true); // オンライン対戦中だけエモートボタンを出す
         snapTimer = 1; // すぐ最初のスナップショットを送る
         if (conn && conn.open) { try { conn.send({ t: 'start', name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ } }
         beep(660, 0.1, 'square', 0.05, 880);
@@ -5712,6 +5825,7 @@
         var neEl2 = document.getElementById('enemyDeckName');
         if (neEl2) neEl2.textContent = foeName || '友達（オンライン）';
         state = 'playing';
+        setEmoteUiVisible(true); // オンライン対戦中だけエモートボタンを出す
         document.getElementById('againBtn').disabled = false;
         document.getElementById('tip').textContent = 'オンライン対戦中！ホストが試合を計算しているよ';
         beep(660, 0.1, 'square', 0.05, 880);
@@ -5731,9 +5845,96 @@
         document.getElementById('toTitleBtn').hidden = false;
         document.getElementById('resultOverlay').hidden = false;
       }
+      /* ================= 対戦中エモート（オンライン対戦のみ） =================
+         定型文を PeerJS のデータチャネルで {t:'emote', i:番号} として送る。
+         文面そのものは送らず番号だけを送り、受信側は自分の EMOTES から引く
+         （相手側で改変された文面が表示されることはない）。
+         吹き出しはローカル画面の陣営で出し分ける：自分の発言は自陣（下側）、
+         相手の発言は敵陣（上側）。ゲスト画面は盤面が180度回転して見えるが、
+         盤面と同じくすべてローカル座標で描く既存の慣例に合わせるため、
+         ゲストでも「自分＝下／相手＝上」で正しい位置・向きに出る。
+         連打防止に EMOTE_COOLDOWN_MS のクールダウンを設ける。スナップショット
+         同期・勝敗・レート処理には一切触らない。 */
+      var EMOTES = ['よろしく！', 'ナイス！', 'すごい！', 'やばい…', 'ありがとう！', 'ぐぬぬ…', 'いくぞ！', 'GG！'];
+      var EMOTE_COOLDOWN_MS = 3000;
+      var emoteLastAt = 0, bubbleMeTimer = null, bubbleFoeTimer = null;
+      function showEmoteBubble(side, text) {
+        var isMe = side === 'ally';
+        var el = document.getElementById(isMe ? 'bubbleMe' : 'bubbleFoe');
+        if (!el) return;
+        el.textContent = text;
+        el.hidden = false;
+        el.classList.remove('pop');
+        try { void el.offsetWidth; } catch (e) { /* 再描画のきっかけ作り。失敗しても表示は続ける */ }
+        el.classList.add('pop');
+        if (isMe) {
+          if (bubbleMeTimer) clearTimeout(bubbleMeTimer);
+          bubbleMeTimer = setTimeout(function () { bubbleMeTimer = null; el.hidden = true; }, 2600);
+        } else {
+          if (bubbleFoeTimer) clearTimeout(bubbleFoeTimer);
+          bubbleFoeTimer = setTimeout(function () { bubbleFoeTimer = null; el.hidden = true; }, 2600);
+        }
+      }
+      function hideEmoteBubbles() {
+        if (bubbleMeTimer) { clearTimeout(bubbleMeTimer); bubbleMeTimer = null; }
+        if (bubbleFoeTimer) { clearTimeout(bubbleFoeTimer); bubbleFoeTimer = null; }
+        var a = document.getElementById('bubbleMe'); if (a) a.hidden = true;
+        var b = document.getElementById('bubbleFoe'); if (b) b.hidden = true;
+      }
+      function setEmoteUiVisible(on) {
+        var btn = document.getElementById('emoteBtn');
+        if (btn) btn.hidden = !on;
+        if (!on) {
+          var p = document.getElementById('emotePanel');
+          if (p) p.hidden = true;
+          hideEmoteBubbles();
+        }
+      }
+      function sendEmote(i) {
+        if (netMode !== 'host' && netMode !== 'guest') return; // CPU戦では送らない
+        var now = Date.now();
+        if (now - emoteLastAt < EMOTE_COOLDOWN_MS) return; // クールダウン中は送らない
+        if (typeof EMOTES[i] !== 'string') return;
+        emoteLastAt = now;
+        showEmoteBubble('ally', EMOTES[i]); // 送った側の画面にも自陣側へ出す
+        if (conn && conn.open) { try { conn.send({ t: 'emote', i: i }); } catch (e) { /* 送信失敗時は無視 */ } }
+        var p = document.getElementById('emotePanel');
+        if (p) p.hidden = true;
+        var btn = document.getElementById('emoteBtn');
+        if (btn) {
+          btn.disabled = true;
+          setTimeout(function () { btn.disabled = false; }, EMOTE_COOLDOWN_MS);
+        }
+        try { sfx.tap(); } catch (e) { /* 音が出なくてもエモートは送る */ }
+      }
+      function receiveEmote(data) {
+        var i = (data && typeof data.i === 'number') ? Math.floor(data.i) : -1;
+        if (i < 0 || i >= EMOTES.length) return;
+        if (state !== 'playing') return;
+        showEmoteBubble('enemy', EMOTES[i]); // 受けた側の画面では相手陣地（上側）へ出す
+      }
+      (function buildEmotePanel() {
+        var panel = document.getElementById('emotePanel');
+        var btn = document.getElementById('emoteBtn');
+        if (!panel || !btn) return;
+        EMOTES.forEach(function (t, i) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'emote-item';
+          b.textContent = t;
+          b.addEventListener('click', function () { sendEmote(i); });
+          panel.appendChild(b);
+        });
+        btn.addEventListener('click', function () {
+          if (netMode !== 'host' && netMode !== 'guest') return;
+          panel.hidden = !panel.hidden;
+          try { sfx.tap(); } catch (e) { /* 無視 */ }
+        });
+      })();
       function setupConn(isHostSide) {
         conn.on('data', function (data) {
           if (!data || !data.t) return;
+          if (data.t === 'emote') { receiveEmote(data); return; }
           if (isHostSide) {
             if (data.t === 'hello') {
               clearHelloTimer(); // 開始の合図が届いたので、接続待ちタイムアウトは解除する
@@ -6119,6 +6320,7 @@
           db.collection('waiting').get()
             .then(function (snap) {
               mmPollBusy = false;
+              fbCleanupStaleWaiting(snap, db); // 古い残骸があればついでに掃除（失敗しても続行）
               if (!mmActive || conn || mmTryingId) return;
               if (Date.now() >= mmDeadlineAt) { mmGiveUp(); return; }
               var now = Date.now();
