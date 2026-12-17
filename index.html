@@ -1822,7 +1822,7 @@
         try { return db.collection('waiting').doc(playerId); } catch (e) { return null; }
       }
       function fbWaitingEnter() {
-        if (fbWaitingActive) return; // 探す→待つ のサイクルをまたいでも startedAt は維持する
+        if (fbWaitingActive) return; // 待機中は startedAt を維持する（ランダムマッチの役割決定の基準になる）
         fbWaitingActive = true;
         var ref = fbWaitingRef();
         if (ref) {
@@ -5755,14 +5755,26 @@
         });
       }
       /* ================= ランダムマッチ =================
-         PeerJS の公開ブローカーには待機者一覧の仕組みがないため、固定の
-         待合室スロット（mm-0〜mm-3）を共有の目印にする。
-         探す側はまず全スロットへ接続を試み、待っている人がいればそのまま
-         ゲストとして参加。誰もいなければ自分がスロットを取ってホストとして
-         待つ。「探す（約3.5秒）→待つ（25秒）」を最大4周繰り返すことで、
-         同時に探し始めた人同士がすれ違い続けるのを防ぐ。 */
-      var MM_SLOTS = 4;
-      var mmActive = false, mmCycles = 0, mmTimer = null;
+         合図は Firestore の waiting コレクション（待機プレゼンス）を使う。
+         ピアIDは端末固有のプレイヤーIDから一意に決める
+         （NET_PREFIX + 'u-' + playerId）ため、waiting ドキュメントの
+         フィールドは従来どおり name / startedAt / updatedAt のままにする。
+         役割は待機者同士の startedAt で決定的に決める：
+         古い方＝ホスト（接続を待つ側）、新しい方＝ゲスト（接続しに行く側）。
+         同値なら playerId の辞書順で小さい方をホストにする。
+         これにより「両方探す／両方待つ」のすれ違いが構造的に起きない。
+         無限待機の防止：ピア登録（open）待ちは約8秒、接続試行は約10秒で
+         見切って再試行し、開始から約90秒で諦め表示を出す。 */
+      var MM_PEER_OPEN_TIMEOUT = 8000;
+      var MM_CONNECT_TIMEOUT = 10000;
+      var MM_DEADLINE = 90000;
+      var MM_POLL_MS = 2500;
+      var MM_FAIL_COOLDOWN = 15000;
+      var mmActive = false, mmTimer = null;
+      var mmPeerTimer = null, mmConnTimer = null, mmRetryTimer = null;
+      var mmPeerReady = false, mmPollBusy = false;
+      var mmMyStartedAt = 0, mmDeadlineAt = 0;
+      var mmTryingId = '', mmFailUntil = {};
       /* ---------- ランダムマッチ待機画面の表示制御 ---------- */
       var mmUiTimer = null, mmStartedAt = 0;
       function mmUiShow() {
@@ -5795,8 +5807,14 @@
         if (mmUiTimer) { clearInterval(mmUiTimer); mmUiTimer = null; }
         mmStartedAt = 0;
       }
-      function mmSlotId(i) { return NET_PREFIX + 'mm-' + i; }
-      function mmStop() { mmActive = false; if (mmTimer) { clearTimeout(mmTimer); mmTimer = null; } }
+      function mmPeerId(pid) { return NET_PREFIX + 'u-' + pid; }
+      function mmStop() {
+        mmActive = false; mmPeerReady = false; mmTryingId = ''; mmPollBusy = false;
+        if (mmTimer) { clearInterval(mmTimer); mmTimer = null; }
+        if (mmPeerTimer) { clearTimeout(mmPeerTimer); mmPeerTimer = null; }
+        if (mmConnTimer) { clearTimeout(mmConnTimer); mmConnTimer = null; }
+        if (mmRetryTimer) { clearTimeout(mmRetryTimer); mmRetryTimer = null; }
+      }
       function mmNetReset() {
         try { if (conn) conn.close(); } catch (e) { /* 無視 */ }
         try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
@@ -5813,111 +5831,182 @@
       }
       function startRandomMatch() {
         if (peerUnavailable()) { netStatus('通信ライブラリを読み込めなかったよ。ネット接続を確認して、ページを再読み込みしてね'); return; }
+        if (!playerId) { netStatus('プレイヤーIDの準備ができなかったよ。ページを再読み込みしてね'); return; }
         cleanupNet();
         netBattleKind = 'random';
-        mmActive = true; mmCycles = 0;
+        mmActive = true;
+        mmMyStartedAt = Date.now(); // 自分の startedAt の目安（サーバー時刻が読めたら差し替える）
+        mmDeadlineAt = Date.now() + MM_DEADLINE;
+        mmFailUntil = {};
         fbWaitingEnter(); // 待機プレゼンス登録（waiting コレクションへ）
         netStatus('ランダムマッチ：対戦相手を探しています…');
         mmUiShow();
         mmUiPhase('対戦相手を探しています');
-        mmProbe();
+        mmCreatePeer();
+        if (mmTimer) clearInterval(mmTimer);
+        mmTimer = setInterval(mmPoll, MM_POLL_MS);
+        mmPoll();
       }
-      function mmProbe() {
+      /* 自分のピアを端末固有IDで登録する。open 待ちに約8秒のタイムアウトを
+         付け、失敗したら少し待って登録し直す（全体の上限は mmDeadlineAt）。 */
+      function mmCreatePeer() {
         if (!mmActive) return;
-        mmUiPhase('対戦相手を探しています');
-        mmNetReset();
+        if (Date.now() >= mmDeadlineAt) { mmGiveUp(); return; }
+        try { if (peer) peer.destroy(); } catch (e) { /* 無視 */ }
+        peer = null; mmPeerReady = false;
         var p;
-        try { p = newPeer(); } catch (e) { mmGiveUp(); return; }
+        try { p = newPeer(mmPeerId(playerId)); } catch (e) { mmRetryPeer(); return; }
         peer = p;
-        var matched = false;
+        var opened = false;
+        if (mmPeerTimer) clearTimeout(mmPeerTimer);
+        mmPeerTimer = setTimeout(function () {
+          if (opened || !mmActive) return;
+          try { p.destroy(); } catch (e) { /* 無視 */ }
+          if (peer === p) peer = null;
+          mmRetryPeer();
+        }, MM_PEER_OPEN_TIMEOUT);
         p.on('open', function () {
+          opened = true;
+          if (mmPeerTimer) { clearTimeout(mmPeerTimer); mmPeerTimer = null; }
           if (!mmActive) return;
-          var order = [0, 1, 2, 3], i, j, t;
-          for (i = order.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = order[i]; order[i] = order[j]; order[j] = t; }
-          order.forEach(function (idx) {
-            var c = p.connect(mmSlotId(idx), { reliable: true });
-            c.on('open', function () {
-              if (matched || !mmActive) { try { c.close(); } catch (e) { /* 無視 */ } return; }
-              matched = true;
-              mmStop();
-              conn = c; netMode = 'guest';
-              setupConn(false);
-              c.on('close', function () {
-                // 開始前に切れたら（相手が対戦中だった等）探し直す
-                if (state === 'ready' && netMode === 'guest') { mmActive = true; mmCycles = 0; mmProbe(); }
-              });
-              try { c.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
-              /* 開始合図が20秒来なければ接続を切る（下の close ハンドラが探し直しを始める） */
-              armJoinTimer(function () {
-                if (netMode === 'guest' && state !== 'playing') { try { c.close(); } catch (e) { /* 無視 */ } }
-              });
-              netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
-              mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
-            });
-          });
-          mmTimer = setTimeout(function () {
-            if (!mmActive || matched) return;
-            mmWait();
-          }, 3500);
+          mmPeerReady = true;
+          mmPoll(); // 登録できたら間を空けずに相手を探しに行く
         });
-        p.on('error', function () { /* 空きスロットへの接続エラー（peer-unavailable）は無視して待機フェーズへ進む */ });
-      }
-      function mmWait() {
-        if (!mmActive) return;
-        mmNetReset();
-        var slot = Math.floor(Math.random() * MM_SLOTS);
-        var p;
-        try { p = newPeer(mmSlotId(slot)); } catch (e) { mmGiveUp(); return; }
-        peer = p;
-        p.on('open', function () {
-          if (!mmActive) return;
-          netStatus('ランダムマッチ：相手が来るのを待っています…（この画面のまま待ってね）');
-          mmUiPhase('相手が来るのを待っています');
-          mmTimer = setTimeout(function () {
-            if (!mmActive) return;
-            mmCycles++;
-            if (mmCycles >= 4) { mmGiveUp(); return; }
-            netStatus('ランダムマッチ：対戦相手を探しています…');
-            mmProbe();
-          }, 25000);
-        });
-        p.on('connection', function (c) {
-          if (conn && conn.open) { try { c.close(); } catch (e) { /* 接続済み・対戦中は2人目を断る */ } return; }
-          if (mmTimer) { clearTimeout(mmTimer); mmTimer = null; }
-          mmActive = false;
-          conn = c;
-          c.on('close', function () { if (conn === c && netMode === 'cpu') conn = null; }); // 切れた接続は空けて次の相手を受けられるようにする
-          setupConn(true);
-          /* 合図だけ届いて WebRTC 本体がつながらない相手だと、hello が来ずに
-             待機状態のまま固まってしまう。その場合は接続を切って探し直す */
-          armHelloTimer(function () {
-            if (conn === c && state !== 'playing') {
-              try { c.close(); } catch (e) { /* 無視 */ }
-              if (conn === c) conn = null;
-              guestDeck = null;
-              mmActive = true; mmCycles = 0;
-              netStatus('ランダムマッチ：相手の接続が完了しなかったので、探し直します…');
-              mmProbe();
-            }
-          });
-          netStatus('対戦相手が見つかりました！バトルを開始します…');
-          mmUiPhase('対戦相手が見つかりました！バトルを開始します');
-        });
+        p.on('connection', function (c) { mmOnIncoming(c); });
         p.on('error', function (err) {
           if (!mmActive) return;
-          if (err && err.type === 'unavailable-id') { // 先に別の人が待機を始めた等 → 探し直す
-            mmCycles++;
-            if (mmCycles >= 4) { mmGiveUp(); return; }
-            mmProbe();
-          } else {
-            fbWaitingLeave();
-            mmStop();
-            mmUiHide();
-            onlineOverlay.hidden = false; // 待機画面からオンライン画面へ戻す
-            netStatus('接続エラーが発生しました（' + (err && err.type ? err.type : 'unknown') + '）。もう一度試してね');
+          if (err && err.type === 'peer-unavailable') {
+            /* 接続先のピアが居ない（相手が待機をやめた等）→ その候補を見切る */
+            if (mmTryingId) mmFailAttempt(mmTryingId);
+            return;
           }
+          if (!opened) {
+            if (mmPeerTimer) { clearTimeout(mmPeerTimer); mmPeerTimer = null; }
+            try { p.destroy(); } catch (e) { /* 無視 */ }
+            if (peer === p) peer = null;
+            mmRetryPeer();
+          }
+          /* open 後のその他のエラーでは待機を続ける（上限は全体の締切） */
         });
         p.on('disconnected', function () { try { p.reconnect(); } catch (e) { /* 無視 */ } });
+      }
+      function mmRetryPeer() {
+        if (!mmActive) return;
+        if (mmRetryTimer) clearTimeout(mmRetryTimer);
+        mmRetryTimer = setTimeout(mmCreatePeer, 1500);
+      }
+      /* ホスト役：自分より新しい待機者からの接続を受ける。
+         hello が来なければ接続を切って待機に戻る（待機自体は継続する）。 */
+      function mmOnIncoming(c) {
+        if (!mmActive || conn) { try { c.close(); } catch (e) { /* 既に相手がいる場合は2人目を断る */ } return; }
+        conn = c;
+        setupConn(true);
+        netStatus('対戦相手が見つかりました！バトルを開始します…');
+        mmUiPhase('対戦相手が見つかりました！バトルを開始します');
+        c.on('close', function () {
+          if (mmActive && conn === c && state !== 'playing') {
+            conn = null; guestDeck = null; clearHelloTimer();
+            mmUiPhase('相手が来るのを待っています');
+          }
+        });
+        armHelloTimer(function () {
+          if (conn === c && state !== 'playing') {
+            try { c.close(); } catch (e) { /* 無視 */ }
+            if (conn === c) conn = null;
+            guestDeck = null;
+            if (mmActive) {
+              netStatus('ランダムマッチ：相手の接続が完了しなかったので、待機を続けます…');
+              mmUiPhase('相手が来るのを待っています');
+            }
+          }
+        });
+      }
+      /* waiting を約2.5秒ごとに読み、新鮮な他の待機者から役割を決める。
+         自分より古い待機者がいれば自分がゲストとして接続しに行き、
+         自分が最古ならホストとして接続を待つ（自分のピアは登録済みで、
+         接続は mmOnIncoming が受ける）。 */
+      function mmPoll() {
+        if (!mmActive || mmPollBusy) return;
+        if (Date.now() >= mmDeadlineAt) { mmGiveUp(); return; }
+        if (conn || mmTryingId) return; // 接続試行中・対戦移行中は新たに探さない
+        var db = fbGetDb();
+        if (!db) return; // Firestore に繋がらない間はホストとして待つだけ（締切で終了する）
+        mmPollBusy = true;
+        try {
+          db.collection('waiting').get()
+            .then(function (snap) {
+              mmPollBusy = false;
+              if (!mmActive || conn || mmTryingId) return;
+              if (Date.now() >= mmDeadlineAt) { mmGiveUp(); return; }
+              var now = Date.now();
+              var others = [];
+              snap.forEach(function (doc) {
+                var d = doc.data() || {};
+                var upd = fbTsToMs(d.updatedAt);
+                if (!upd) return;
+                var age = now - upd;
+                if (age > 60000 || age < -30000) return; // 60秒以内だけ新鮮（未来側は時計のずれを少し許容）
+                var started = fbTsToMs(d.startedAt) || upd;
+                if (doc.id === playerId) { mmMyStartedAt = started; return; } // 自分の startedAt はサーバー時刻で確定させる
+                others.push({ id: doc.id, started: started });
+              });
+              /* 自分より古い待機者（＝ホスト役）だけが接続先の候補になる。
+                 同値なら playerId の辞書順で小さい方がホスト。 */
+              var hosts = [], i;
+              for (i = 0; i < others.length; i++) {
+                var w = others[i];
+                if (w.started < mmMyStartedAt || (w.started === mmMyStartedAt && w.id < playerId)) hosts.push(w);
+              }
+              hosts.sort(function (a, b) {
+                if (a.started !== b.started) return a.started - b.started;
+                return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+              });
+              for (i = 0; i < hosts.length; i++) {
+                if (mmFailUntil[hosts[i].id] && mmFailUntil[hosts[i].id] > now) continue; // 直前に失敗した相手は少し間を空ける
+                mmConnectTo(hosts[i]);
+                return;
+              }
+              mmUiPhase(others.length ? '相手が来るのを待っています' : '対戦相手を探しています');
+            }, function () { mmPollBusy = false; /* 読めない回は次のポーリングで再試行する */ });
+        } catch (e) { mmPollBusy = false; }
+      }
+      /* ゲスト役：ホスト役の待機者のピアへ接続する。開始まで約10秒で
+         見切り、失敗したらその候補を少し外して待機／次の候補へ進む。 */
+      function mmConnectTo(w) {
+        if (!mmActive || !mmPeerReady || !peer) return;
+        mmTryingId = w.id;
+        var c;
+        try { c = peer.connect(mmPeerId(w.id), { reliable: true }); }
+        catch (e) { mmFailAttempt(w.id); return; }
+        conn = c; netMode = 'guest';
+        setupConn(false);
+        netStatus('対戦相手が見つかりました！ホストの開始を待っています…');
+        mmUiPhase('対戦相手が見つかりました！ホストの開始を待っています');
+        if (mmConnTimer) clearTimeout(mmConnTimer);
+        mmConnTimer = setTimeout(function () {
+          mmConnTimer = null;
+          if (mmActive && conn === c && state !== 'playing') {
+            try { c.close(); } catch (e) { /* 無視 */ }
+            mmFailAttempt(w.id);
+          }
+        }, MM_CONNECT_TIMEOUT);
+        c.on('open', function () {
+          try { c.send({ t: 'hello', deck: playerDeck, name: myName(), rating: records.rating }); } catch (e) { /* 無視 */ }
+        });
+        c.on('close', function () {
+          /* 開始前に切れたら（相手が対戦中だった等）その候補を見切って探し直す */
+          if (mmActive && conn === c && state !== 'playing') mmFailAttempt(w.id);
+        });
+      }
+      function mmFailAttempt(id) {
+        if (id) mmFailUntil[id] = Date.now() + MM_FAIL_COOLDOWN;
+        if (mmTryingId === id) mmTryingId = '';
+        if (mmConnTimer) { clearTimeout(mmConnTimer); mmConnTimer = null; }
+        clearJoinTimer();
+        if (conn) { var c = conn; conn = null; try { c.close(); } catch (e) { /* 無視 */ } }
+        if (netMode === 'guest') netMode = 'cpu';
+        guestDeck = null;
+        if (mmActive && state !== 'playing') mmUiPhase('対戦相手を探しています');
       }
 
       /* ホスト→ゲスト：盤面スナップショット（ホスト座標のまま送り、ゲスト側で回転する） */
